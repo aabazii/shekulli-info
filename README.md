@@ -8,22 +8,37 @@ Albanian-language news platform that aggregates posts from the Shekulli Facebook
 
 ## Architecture
 
-The project runs across two platforms simultaneously. Cloudflare Workers handles the primary deployment; Vercel provides a fallback and hosts the scheduled scrape cron job.
+Everything runs on a single Cloudflare Worker (`src/worker.js`) that serves the API and the static pages.
 
 ```
-GitHub ──► GitHub Actions CI/CD
+GitHub ──► GitHub Actions CI/CD (.github/workflows/ci.yml)
               │
-              ├── npm test          (27 security unit tests)
-              ├── wrangler dry-run  (build check)
+              ├── npm test           (security unit tests)
+              ├── wrangler dry-run   (build check)
+              ├── secret scan        (fails on committed tokens / .env files)
               │
-              ├── wrangler deploy ──► Cloudflare Workers  (primary API + static assets)
-              │                           │
-              │                           ├── Cloudflare KV   (posts, deleted IDs, FB tokens)
-              │                           └── Cloudflare R2   (mirrored images)
+              ├── wrangler deploy ──► Cloudflare Worker  (API + static assets)
+              │                          ├── Cloudflare KV  (posts, deleted IDs, FB tokens)
+              │                          ├── Cloudflare R2  (mirrored images, served at /img/)
+              │                          └── Cron */5 min   (Facebook Graph API scrape)
               │
-              ├── smoke tests ──────► https://shekulli.info  (20 live functional checks)
-              │
-              └── git push ─────────► Vercel  (auto-deploy, hosts cron job)
+              └── smoke + E2E tests ─► https://shekulli.info
 ```
 
+Scheduled workflows: `scrape.yml` (backup scrape trigger), `daily-monitor.yml` (health check, opens an issue on failure), `uptime.yml` (smoke tests every 6h).
 
+## Secrets
+
+Set on the Worker with `npx wrangler secret put <NAME>`: `ADMIN_PASSWORD`, `FB_PAGE_TOKEN`, `FB_APP_ID`, `FB_APP_SECRET`, `FOOTBALL_API_KEY`.
+GitHub Actions secrets: `CLOUDFLARE_API_TOKEN`, `ADMIN_PASSWORD`, `FB_PAGE_TOKEN`.
+
+Never commit `.env*` files — they are gitignored and CI rejects them.
+
+## Development
+
+```bash
+npm install
+npm run dev        # wrangler dev
+npm test           # unit tests
+npm run test:e2e   # Playwright against SITE_URL
+```

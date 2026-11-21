@@ -3,7 +3,11 @@ import { writeFileSync, readFileSync } from 'fs';
 
 const NAMESPACE_ID   = 'c214c0482e8043a091f472b1477598a5';
 const WORKER_URL     = 'https://shekulli-info.ajanabazi1234.workers.dev';
-const ADMIN_PASSWORD = 'shekulli2026';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+if (!ADMIN_PASSWORD) {
+  console.error('Set ADMIN_PASSWORD in the environment first, e.g. ADMIN_PASSWORD=… node scripts/fix-images.mjs');
+  process.exit(1);
+}
 const PUBLIC_R2_URL  = 'https://pub-a3d012dde3734d7595b3c2796f7ec96a.r2.dev';
 
 function kvGet(key) {

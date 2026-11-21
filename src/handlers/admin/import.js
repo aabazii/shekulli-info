@@ -1,5 +1,5 @@
 import { kvGet, kvSet } from '../../lib/kv.js';
-import { adminJson, cors, isAuthed } from '../../lib/response.js';
+import { adminJson, cors, requireAdmin } from '../../lib/response.js';
 import { guessCategory } from '../../lib/category.js';
 
 function clean(text) {
@@ -12,7 +12,8 @@ function clean(text) {
 export async function handleImport(request, env) {
   if (request.method === 'OPTIONS') return cors();
   if (request.method !== 'POST') return adminJson({ ok: false, message: 'Method not allowed' }, 405);
-  if (!isAuthed(request, env)) return adminJson({ ok: false, message: 'Unauthorized' }, 401);
+  const denied = await requireAdmin(request, env);
+  if (denied) return denied;
 
   try {
     const { posts } = await request.json();

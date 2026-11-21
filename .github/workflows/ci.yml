@@ -36,21 +36,19 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
-      - name: Check for hardcoded passwords in source
+      - name: Check for committed secrets
         run: |
-          if grep -rn "shekulli2026" src/ api/ --include="*.js" 2>/dev/null; then
-            echo "ERROR: Hardcoded password found in source"
+          # Fail if anything that looks like a credential is committed to tracked files
+          PATTERN='vercel_blob_rw_[A-Za-z0-9]{10,}|EAA[A-Za-z0-9]{40,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|ADMIN_PASSWORD *[=:] *["'"'"'][^"'"'"'$]{4,}["'"'"']'
+          if git grep -nIE "$PATTERN" -- . ':!package-lock.json' ':!server/package-lock.json' ':!.github/workflows/ci.yml' ':!tests/'; then
+            echo "ERROR: possible secret committed (see matches above)"
             exit 1
           fi
-          echo "✓ No hardcoded passwords found"
-
-      - name: Check for hardcoded tokens in HTML
-        run: |
-          if grep -rn "shekulli2026\|Shekulli2026" *.html 2>/dev/null; then
-            echo "ERROR: Hardcoded password found in HTML file"
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.example$'; then
+            echo "ERROR: .env file committed"
             exit 1
           fi
-          echo "✓ No hardcoded passwords in HTML"
+          echo "✓ No committed secrets found"
 
   # ── Deploy CF Worker to production — only on push to main ────────────────────
   deploy-worker:

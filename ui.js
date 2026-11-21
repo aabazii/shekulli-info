@@ -4,6 +4,20 @@
   const qs = (sel, root = document) => root.querySelector(sel);
   const qsa = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
+  // Local copies so ui.js also works on pages that don't load articles.js (e.g. 404)
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+  function cssUrl(u) {
+    u = String(u == null ? '' : u).trim();
+    let ok = '';
+    if (/^\/(?![\/\\])/.test(u)) ok = u;
+    else {
+      try { const p = new URL(u); if (p.protocol === 'https:' || p.protocol === 'http:') ok = p.href; } catch (e) {}
+    }
+    return ok.replace(/['"()\\\s]/g, (c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'));
+  }
+
   function setScrollLock(locked) {
     document.documentElement.style.overflow = locked ? 'hidden' : '';
   }
@@ -140,13 +154,13 @@
       const recent = (api && typeof api.getArticles === 'function') ? api.getArticles().slice(0, 4) : [];
 
       const chips = CATEGORIES.map(cat =>
-        `<a class="ui-search__chip" href="category?cat=${encodeURIComponent(cat)}">${cat}</a>`
+        `<a class="ui-search__chip" href="category?cat=${encodeURIComponent(cat)}">${esc(cat)}</a>`
       ).join('');
 
       const recentHtml = recent.map(a =>
         `<a class="ui-result" href="article?id=${encodeURIComponent(a.id)}">
-          <span style="font-family:var(--font-sans);font-size:10px;font-weight:700;color:var(--brand-red);text-transform:uppercase;letter-spacing:.06em;">${a.category}</span>
-          <div class="ui-result__title">${a.title}</div>
+          <span style="font-family:var(--font-sans);font-size:10px;font-weight:700;color:var(--brand-red);text-transform:uppercase;letter-spacing:.06em;">${esc(a.category)}</span>
+          <div class="ui-result__title">${esc(a.title)}</div>
         </a>`
       ).join('');
 
@@ -159,15 +173,15 @@
     }
 
     if (results.length === 0) {
-      resultsEl.innerHTML = `<p style="font-family:var(--font-sans);font-size:13px;color:var(--ink-3);padding:16px;">Nuk u gjet asgjë për "<strong>${q}</strong>".</p>`;
+      resultsEl.innerHTML = `<p style="font-family:var(--font-sans);font-size:13px;color:var(--ink-3);padding:16px;">Nuk u gjet asgjë për "<strong>${esc(q)}</strong>".</p>`;
       return;
     }
 
     resultsEl.innerHTML = results
       .map((a) => `
         <a class="ui-result" href="article?id=${encodeURIComponent(a.id)}">
-          <span style="font-family:var(--font-sans);font-size:10px;font-weight:700;color:var(--brand-red);text-transform:uppercase;letter-spacing:.06em;">${a.category}</span>
-          <div class="ui-result__title">${a.title}</div>
+          <span style="font-family:var(--font-sans);font-size:10px;font-weight:700;color:var(--brand-red);text-transform:uppercase;letter-spacing:.06em;">${esc(a.category)}</span>
+          <div class="ui-result__title">${esc(a.title)}</div>
         </a>`)
       .join('');
   }
@@ -236,7 +250,8 @@
       entries.forEach(function (entry) {
         if (!entry.isIntersecting) return;
         var el = entry.target;
-        if (el.dataset.bg) el.style.backgroundImage = "url('" + el.dataset.bg + "')";
+        var bg = cssUrl(el.dataset.bg);
+        if (bg) el.style.backgroundImage = "url('" + bg + "')";
         obs.unobserve(el);
       });
     }, { rootMargin: '300px' });

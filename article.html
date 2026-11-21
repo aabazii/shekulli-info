@@ -101,7 +101,7 @@
   <script src="ui.js"></script>
   <script>
     try {
-      const { getArticleById, getArticles, timeAgo, formatDate, buildCard } = window.ShekullDB;
+      const { getArticleById, getArticles, timeAgo, formatDate, buildCard, escHtml, safeUrl, cssUrl } = window.ShekullDB;
 
       const params = new URLSearchParams(location.search);
       const id = params.get('id');
@@ -114,8 +114,8 @@
       } else {
         document.title = article.title + ' — Shekulli.info';
         const _desc = (article.standfirst || '').slice(0, 160);
-        const _url  = 'https://shekulli.info/article?id=' + article.id;
-        const _img  = article.photo || 'https://shekulli.info/assets/og-image.png';
+        const _url  = 'https://shekulli.info/article?id=' + encodeURIComponent(article.id);
+        const _img  = safeUrl(article.photo) || 'https://shekulli.info/assets/og-image.png';
         document.getElementById('meta-desc').content  = _desc;
         document.getElementById('canonical').href      = _url;
         document.getElementById('og-title').content   = article.title + ' — Shekulli.info';
@@ -144,13 +144,13 @@
         });
 
         /* Body paragraphs */
-        const bodyHtml = article.body
+        const bodyHtml = String(article.body || '')
           .split(/\n\n+/)
           .map(p => p.trim())
           .filter(Boolean)
           .map((p, i) => {
             if (p.startsWith('"') && p.endsWith('"') && p.length < 300) {
-              return `<blockquote class="pullquote">${p}</blockquote>`;
+              return `<blockquote class="pullquote">${escHtml(p)}</blockquote>`;
             }
             // Twitter/X media embed — render a watch button
             const twMatch = p.match(/pic\.twitter\.com\/(\w+)/);
@@ -158,33 +158,33 @@
               const tweetUrl = `https://pic.twitter.com/${twMatch[1]}`;
               const caption = p.replace(/pic\.twitter\.com\/\w+/g, '').replace(/^[🏆🎥📹\s🔴]+/, '').trim();
               return `<div class="tweet-embed">
-                ${caption ? `<p class="tweet-embed__caption">${caption}</p>` : ''}
+                ${caption ? `<p class="tweet-embed__caption">${escHtml(caption)}</p>` : ''}
                 <a class="tweet-embed__btn" href="${tweetUrl}" target="_blank" rel="noopener">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.744l7.73-8.835L1.254 2.25H8.08l4.253 5.622 5.91-5.622Zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
                   Shiko videon
                 </a>
               </div>`;
             }
-            return `<p>${p}</p>`;
+            return `<p>${escHtml(p)}</p>`;
           })
           .join('\n');
 
         container.innerHTML = `
-    <span class="kicker kicker--ink">${article.kicker || article.category.toUpperCase()}</span>
-    <h1 class="h-display article__headline">${article.title}</h1>
-    <p class="standfirst">${article.standfirst}</p>
+    <span class="kicker kicker--ink">${escHtml(article.kicker || String(article.category || '').toUpperCase())}</span>
+    <h1 class="h-display article__headline">${escHtml(article.title)}</h1>
+    <p class="standfirst">${escHtml(article.standfirst)}</p>
     <div class="meta" style="margin-bottom:20px;color:var(--ink-3);">${formatDate(article.published)} · ${timeAgo(article.published)}</div>
 
     ${article.hasVideo ? `
     <div style="margin:24px 0;display:flex;justify-content:center;">
       <div class="fb-video"
-        data-href="${article.videoUrl || article.postUrl}"
+        data-href="${escHtml(safeUrl(article.videoUrl || article.postUrl))}"
         data-width="600"
         data-show-text="false"
         data-autoplay="false">
       </div>
-    </div>` : article.photo ? `
-    <div class="article__photo" style="background-image:url('${article.photo}')">
+    </div>` : cssUrl(article.photo) ? `
+    <div class="article__photo" style="background-image:url('${escHtml(cssUrl(article.photo))}')">
       <span class="photo-placeholder">FOTO</span>
     </div>
     <p class="caption" style="margin-top:8px;margin-bottom:24px;">Foto ilustruese. <i>Burimi: arkiv.</i></p>` : ''}

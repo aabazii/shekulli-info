@@ -117,7 +117,7 @@
   <script src="ui.js"></script>
   <script>
     try {
-      const { getArticles, getArticlesByCategory, timeAgo, buildCard } = window.ShekullDB;
+      const { getArticles, getArticlesByCategory, timeAgo, buildCard, escHtml, cssUrl, articleHref } = window.ShekullDB;
 
 
       const all = getArticles();
@@ -147,7 +147,7 @@
         const t = new Date(a.published);
         const hh = String(t.getHours()).padStart(2, '0');
         const mm = String(t.getMinutes()).padStart(2, '0');
-        span.innerHTML = `<a href="article?id=${a.id}" style="color:inherit;text-decoration:none;"><span class="ticker__time">${hh}:${mm}</span> <span class="ticker__text">${a.title}</span></a>`;
+        span.innerHTML = `<a href="${escHtml(articleHref(a.id))}" style="color:inherit;text-decoration:none;"><span class="ticker__time">${hh}:${mm}</span> <span class="ticker__text">${escHtml(a.title)}</span></a>`;
         return span;
       }
 
@@ -172,7 +172,7 @@
         articles.slice(0, 5).forEach((a, i) => {
           const li = document.createElement('li');
           li.className = 'most-read__row';
-          li.innerHTML = `<span class="most-read__num">${i + 1}</span><a href="article?id=${a.id}" class="most-read__title">${a.title}</a>`;
+          li.innerHTML = `<span class="most-read__num">${i + 1}</span><a href="${escHtml(articleHref(a.id))}" class="most-read__title">${escHtml(a.title)}</a>`;
           mostRead.appendChild(li);
         });
       }
@@ -189,7 +189,7 @@
 
       function sectionStrip(cat) {
         return `<div class="section-strip">
-    <h2 class="section-strip__title">${cat}</h2>
+    <h2 class="section-strip__title">${escHtml(cat)}</h2>
     <a class="section-strip__more" href="category?cat=${encodeURIComponent(cat)}">Të gjitha →</a>
   </div>`;
       }
@@ -207,15 +207,15 @@
         const art = document.createElement('article');
         art.className = 'lead';
         art.innerHTML = `
-    <a href="article?id=${lead.id}" class="lead__photo" style="${lead.photo ? "background-image:url('" + lead.photo + "')" : 'background:linear-gradient(135deg,#1d2f55,#0b1830)'}">
+    <a href="${escHtml(articleHref(lead.id))}" class="lead__photo" style="${cssUrl(lead.photo) ? "background-image:url('" + escHtml(cssUrl(lead.photo)) + "')" : 'background:linear-gradient(135deg,#1d2f55,#0b1830)'}">
       <span class="photo-placeholder">FOTO</span>
     </a>
     <div class="lead__copy">
-      <span class="kicker kicker--ink">${lead.kicker || lead.category.toUpperCase()}</span>
-      <h1 class="lead__headline"><a href="article?id=${lead.id}" style="color:inherit;text-decoration:none;">${lead.title}</a></h1>
-      <p class="deck">${lead.standfirst}</p>
+      <span class="kicker kicker--ink">${escHtml(lead.kicker || String(lead.category || '').toUpperCase())}</span>
+      <h1 class="lead__headline"><a href="${escHtml(articleHref(lead.id))}" style="color:inherit;text-decoration:none;">${escHtml(lead.title)}</a></h1>
+      <p class="deck">${escHtml(lead.standfirst)}</p>
       <div class="lead__meta">
-        <span class="meta">Nga <b style="color:var(--ink-1)">${lead.author}</b></span>
+        <span class="meta">Nga <b style="color:var(--ink-1)">${escHtml(lead.author)}</b></span>
         <span class="meta">·</span>
         <span class="meta">${timeAgo(lead.published)}</span>
       </div>
@@ -242,7 +242,8 @@
 
     } catch (e) {
       if (e.message !== '__NO_ARTICLES__') {
-        document.getElementById('main-content').innerHTML = '<pre style="color:red;font-size:11px;padding:20px;">' + e.name + ': ' + e.message + '\n' + e.stack + '</pre>';
+        console.error(e);
+        document.getElementById('main-content').innerHTML = '<p style="padding:40px 0;text-align:center;font-family:var(--font-sans);color:var(--ink-3);">Lajmet nuk u ngarkuan. Provoni përsëri.</p>';
       }
     }
 
@@ -260,6 +261,7 @@
         { label: 'Serie A · Bundesliga',         leagues: ['Serie A', 'Bundesliga'] },
       ];
       const ROTATE_MS = 5000;
+      const esc = window.ShekullDB.escHtml;
       const tz = 'Europe/Tirane';
 
       function buildMatchRow(m, isLast) {
@@ -278,16 +280,16 @@
           const elapsed = m.minute != null ? m.minute : Math.min(90, Math.max(1, Math.floor((Date.now() - new Date(m.utcDate).getTime()) / 60000)));
           const minuteTag = m.status === 'PAUSED'
             ? `<span style="margin-left:4px;font-size:9px;font-weight:700;color:#fff;background:var(--ink-3);border-radius:3px;padding:1px 4px;">HT</span>`
-            : `<span style="margin-left:4px;font-size:9px;font-weight:700;color:#fff;background:var(--brand-red);border-radius:3px;padding:1px 4px;">${elapsed}'</span>`;
-          scoreHtml = `<span style="color:var(--brand-red);font-weight:700;white-space:nowrap;">${m.homeScore}-${m.awayScore}${minuteTag}</span>`;
+            : `<span style="margin-left:4px;font-size:9px;font-weight:700;color:#fff;background:var(--brand-red);border-radius:3px;padding:1px 4px;">${esc(elapsed)}'</span>`;
+          scoreHtml = `<span style="color:var(--brand-red);font-weight:700;white-space:nowrap;">${esc(m.homeScore)}-${esc(m.awayScore)}${minuteTag}</span>`;
         } else if (isDone && hasScore) {
-          scoreHtml = `<span style="color:var(--ink-2);font-weight:600;">${m.homeScore}-${m.awayScore}</span>`;
+          scoreHtml = `<span style="color:var(--ink-2);font-weight:600;">${esc(m.homeScore)}-${esc(m.awayScore)}</span>`;
         } else {
           scoreHtml = `<span style="color:var(--ink-3);">${dateStr}</span>`;
         }
 
         return `<div style="display:flex;justify-content:space-between;align-items:center;font-family:var(--font-sans);font-size:12px;padding:6px 0;${!isLast ? 'border-bottom:1px solid var(--rule);' : ''}">
-          <span style="${isLive ? 'font-weight:700;' : ''}">${m.home} v ${m.away}</span>
+          <span style="${isLive ? 'font-weight:700;' : ''}">${esc(m.home)} v ${esc(m.away)}</span>
           ${scoreHtml}
         </div>`;
       }
@@ -297,7 +299,7 @@
         group.leagues.forEach(league => {
           const games = byLeague[league];
           if (!games || games.length === 0) return;
-          html += `<div style="font-family:var(--font-sans);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);padding:10px 0 4px;">${league}</div>`;
+          html += `<div style="font-family:var(--font-sans);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);padding:10px 0 4px;">${esc(league)}</div>`;
           games.forEach((m, i) => { html += buildMatchRow(m, i === games.length - 1); });
         });
         return html;

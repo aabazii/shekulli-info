@@ -111,10 +111,17 @@
 <script>
 const SESSION_KEY = 'shekulli_admin_session';
 
+/* Only redirect to known internal pages — never to an arbitrary ?next= value
+   (prevents open redirects and javascript: URLs running after login). */
+const ALLOWED_NEXT = new Set(['admin']);
+function nextPage() {
+  const next = new URLSearchParams(location.search).get('next') || '';
+  return ALLOWED_NEXT.has(next) ? next : 'admin';
+}
+
 /* Redirect to admin if already logged in */
 if (sessionStorage.getItem(SESSION_KEY) === '1') {
-  const next = new URLSearchParams(location.search).get('next') || 'admin';
-  location.replace(next);
+  location.replace(nextPage());
 }
 
 function shakeBox() {
@@ -145,8 +152,7 @@ async function doLogin(e) {
     if (res.ok) {
       sessionStorage.setItem(SESSION_KEY, '1');
       sessionStorage.setItem('shekulli_admin_token', input);
-      const next = new URLSearchParams(location.search).get('next') || 'admin';
-      location.replace(next);
+      location.replace(nextPage());
     } else {
       const err = document.getElementById('error');
       err.classList.add('show');

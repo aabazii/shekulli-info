@@ -1,10 +1,11 @@
 import { kvGet, kvSet } from '../../lib/kv.js';
-import { adminJson, cors, isAuthed } from '../../lib/response.js';
+import { adminJson, cors, requireAdmin } from '../../lib/response.js';
 
 export async function handleDelete(request, env) {
   if (request.method === 'OPTIONS') return cors();
   if (request.method !== 'DELETE') return adminJson({ ok: false, message: 'Method not allowed' }, 405);
-  if (!isAuthed(request, env)) return adminJson({ ok: false, message: 'Unauthorized' }, 401);
+  const denied = await requireAdmin(request, env);
+  if (denied) return denied;
 
   const id = new URL(request.url).searchParams.get('id');
   if (!id) return adminJson({ ok: false, message: 'Missing ?id=' }, 400);

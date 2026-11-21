@@ -32,6 +32,41 @@ const ADMIN_CORS = {
   'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-FB-Token,X-Vercel-Cron',
 };
 
+// Security headers added to every response.
+// 'unsafe-inline' is still needed for scripts because the pages use inline <script>
+// blocks and onclick attributes; the policy still blocks scripts from any other site,
+// plugins, <base> hijacking, and the site being framed (clickjacking).
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://connect.facebook.net https://static.cloudflareinsights.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: https:",
+  "font-src 'self' data:",
+  "connect-src 'self' https://*.facebook.com https://cloudflareinsights.com",
+  "frame-src https://www.facebook.com https://web.facebook.com",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "form-action 'self'",
+].join('; ');
+
+const SECURITY_HEADERS = {
+  'Content-Security-Policy':   CSP,
+  'X-Frame-Options':           'DENY',
+  'X-Content-Type-Options':    'nosniff',
+  'Referrer-Policy':           'strict-origin-when-cross-origin',
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+  'Permissions-Policy':        'camera=(), microphone=(), geolocation=(), payment=()',
+};
+
+function withSecurityHeaders(response) {
+  const res = new Response(response.body, response); // asset responses have immutable headers
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+    if (!res.headers.has(k)) res.headers.set(k, v);
+  }
+  return res;
+}
+
 const ROUTES = {
   '/api/articles':       handleArticles,
   '/api/views':          handleViews,
@@ -57,37 +92,44 @@ export default {
   },
 
   async fetch(request, env, ctx) {
-    if (request.method === 'OPTIONS') {
-      const { pathname } = new URL(request.url);
-      const corsHeaders = ADMIN_ROUTES.has(pathname) ? ADMIN_CORS : PUBLIC_CORS;
-      return new Response(null, { status: 200, headers: corsHeaders });
-    }
-
-    const { pathname } = new URL(request.url);
-    const handler = ROUTES[pathname];
-    if (handler) return handler(request, env);
-
-    // SSR meta tags so social crawlers see real titles/images
-    if (pathname === '/article')  return handleArticleSSR(request, env);
-    if (pathname === '/category') return handleCategorySSR(request, env);
-    if (pathname === '/sitemap.xml') return handleSitemap(request, env);
-
-    // Serve R2 images through the Worker so they load from same origin
-    if (pathname.startsWith('/img/')) {
-      const key = decodeURIComponent(pathname.slice(5));
-      if (!key) return new Response('Not found', { status: 404 });
-      try {
-        const obj = await env.BUCKET.get(key);
-        if (!obj) return new Response('Not found', { status: 404 });
-        const ct = obj.httpMetadata?.contentType || 'image/jpeg';
-        return new Response(obj.body, {
-          headers: { 'Content-Type': ct, 'Cache-Control': 'public, max-age=31536000, immutable' },
-        });
-      } catch {
-        return new Response('Error', { status: 500 });
-      }
-    }
-
-    return env.ASSETS.fetch(request);
+    return withSecurityHeaders(await route(request, env));
   },
 };
+
+async function route(request, env) {
+  if (request.method === 'OPTIONS') {
+    const { pathname } = new URL(request.url);
+    const corsHeaders = ADMIN_ROUTES.has(pathname) ? ADMIN_CORS : PUBLIC_CORS;
+    return new Response(null, { status: 200, headers: corsHeaders });
+  }
+
+  const { pathname } = new URL(request.url);
+  const handler = ROUTES[pathname];
+  if (handler) return handler(request, env);
+
+  // SSR meta tags so social crawlers see real titles/images
+  if (pathname === '/article')  return handleArticleSSR(request, env);
+  if (pathname === '/category') return handleCategorySSR(request, env);
+  if (pathname === '/sitemap.xml') return handleSitemap(request, env);
+
+  // Serve R2 images through the Worker so they load from same origin
+  if (pathname.startsWith('/img/')) {
+    let key;
+    try { key = decodeURIComponent(pathname.slice(5)); } catch { return new Response('Bad request', { status: 400 }); }
+    if (!key) return new Response('Not found', { status: 404 });
+    try {
+      const obj = await env.BUCKET.get(key);
+      if (!obj) return new Response('Not found', { status: 404 });
+      const stored = obj.httpMetadata?.contentType || 'image/jpeg';
+      // Never serve anything but raster images from the bucket (no HTML/SVG from /img/)
+      const ct = /^image\/(jpeg|png|webp|gif)$/.test(stored) ? stored : 'application/octet-stream';
+      return new Response(obj.body, {
+        headers: { 'Content-Type': ct, 'Cache-Control': 'public, max-age=31536000, immutable' },
+      });
+    } catch {
+      return new Response('Error', { status: 500 });
+    }
+  }
+
+  return env.ASSETS.fetch(request);
+}

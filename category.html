@@ -106,7 +106,7 @@
   <script src="ui.js"></script>
   <script>
     try {
-      const { getArticles, getArticlesByCategory, timeAgo, buildCard, buildListCard } = window.ShekullDB;
+      const { getArticles, getArticlesByCategory, timeAgo, buildCard, buildListCard, escHtml, cssUrl, articleHref } = window.ShekullDB;
 
       const params = new URLSearchParams(location.search);
       const cat = params.get('cat') || '';
@@ -132,7 +132,7 @@
       header.innerHTML = `
   <div>
     <span class="kicker">RUBRIKA</span>
-    <h1 class="h-display" style="margin:6px 0 0;font-size:64px;">${cat || 'Të gjitha lajmet'}</h1>
+    <h1 class="h-display" style="margin:6px 0 0;font-size:64px;">${escHtml(cat || 'Të gjitha lajmet')}</h1>
     ${articles.length > 0 ? `<p class="deck" style="margin-top:8px;max-width:62ch;">${articles.length} artikuj të publikuar.</p>` : ''}
   </div>`;
 
@@ -144,16 +144,16 @@
         /* Lead (banner) story */
         const lead = articles[0];
         const leadEl = document.createElement('a');
-        leadEl.href = 'article?id=' + lead.id;
+        leadEl.href = articleHref(lead.id);
         leadEl.className = 'story card--lg';
         leadEl.style.cssText = 'border-top:0;text-decoration:none;color:inherit;display:block;';
         leadEl.innerHTML = `
-    <div class="story__photo" style="${lead.photo ? "background-image:url('" + lead.photo + "')" : 'background:linear-gradient(135deg,#1d2f55,#0b1830)'};aspect-ratio:21/9;"></div>
+    <div class="story__photo" style="${cssUrl(lead.photo) ? "background-image:url('" + escHtml(cssUrl(lead.photo)) + "')" : 'background:linear-gradient(135deg,#1d2f55,#0b1830)'};aspect-ratio:21/9;"></div>
     <div class="story__copy" style="margin-top:18px;">
-      <span class="kicker kicker--ink">${lead.kicker || lead.category.toUpperCase()}</span>
-      <h2 class="h1" style="margin:8px 0 8px;">${lead.title}</h2>
-      <p class="deck" style="margin:0 0 8px;">${lead.standfirst}</p>
-      <span class="meta">Nga ${lead.author} · ${timeAgo(lead.published)}</span>
+      <span class="kicker kicker--ink">${escHtml(lead.kicker || String(lead.category || '').toUpperCase())}</span>
+      <h2 class="h1" style="margin:8px 0 8px;">${escHtml(lead.title)}</h2>
+      <p class="deck" style="margin:0 0 8px;">${escHtml(lead.standfirst)}</p>
+      <span class="meta">Nga ${escHtml(lead.author)} · ${timeAgo(lead.published)}</span>
     </div>`;
         articlesEl.appendChild(leadEl);
 
@@ -191,7 +191,7 @@
       articles.slice(0, 5).forEach((a, i) => {
         const li = document.createElement('li');
         li.className = 'most-read__row';
-        li.innerHTML = `<span class="most-read__num">${i + 1}</span><a href="article?id=${a.id}" class="most-read__title">${a.title}</a>`;
+        li.innerHTML = `<span class="most-read__num">${i + 1}</span><a href="${escHtml(articleHref(a.id))}" class="most-read__title">${escHtml(a.title)}</a>`;
         mostRead.appendChild(li);
       });
     } catch (e) { console.error('Shekulli render error:', e); }

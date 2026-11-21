@@ -1,7 +1,8 @@
-import { adminJson, cors, isAuthed } from '../../lib/response.js';
+import { adminJson, cors, requireAdmin } from '../../lib/response.js';
 
 export async function handleVerify(request, env) {
   if (request.method === 'OPTIONS') return cors();
-  if (!isAuthed(request, env)) return adminJson({ ok: false }, 401);
+  const denied = await requireAdmin(request, env);
+  if (denied) return denied;
   return adminJson({ ok: true });
 }

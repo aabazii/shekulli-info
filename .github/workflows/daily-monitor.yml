@@ -8,6 +8,10 @@ on:
     - cron: '0 12 * * *' # 14:00 CEST
     - cron: '0 18 * * *' # 20:00 CEST
 
+permissions:
+  contents: read
+  issues: write
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -30,16 +34,25 @@ jobs:
 
       - name: Create issue on failure
         if: steps.health.outcome != 'success'
-        uses: actions/github-script@v6
+        uses: actions/github-script@v7
         with:
           script: |
             const fs = require('fs');
             let resp = '';
             try { resp = fs.readFileSync('resp.json','utf8').slice(0,2000); } catch(e) { resp = 'no response'; }
             const title = `Daily scrape failure — ${new Date().toISOString()}`;
-            const body = `Automated check detected a problem with https://shekulli.info/api/articles\n\nResponse (truncated):\n\n\
-\
-\n${resp}\n\n\nPlease investigate.`;
+            const fence = '`'.repeat(3);
+            const body = [
+              'Automated check detected a problem with https://shekulli.info/api/articles',
+              '',
+              'Response (truncated):',
+              '',
+              fence,
+              resp,
+              fence,
+              '',
+              'Please investigate.',
+            ].join('\n');
             await github.rest.issues.create({
               owner: context.repo.owner,
               repo: context.repo.repo,

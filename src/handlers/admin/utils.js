@@ -1,5 +1,5 @@
 import { kvGet, kvSet } from '../../lib/kv.js';
-import { adminJson, cors, isAuthed } from '../../lib/response.js';
+import { adminJson, cors, requireAdmin } from '../../lib/response.js';
 import { mirrorImage } from '../../lib/r2.js';
 
 const JUNK = 'See more|Shiko më shumë|Comment|Like|Share|Koment|Pëlqej|Shpërnda';
@@ -18,7 +18,8 @@ function cleanText(str) {
 export async function handleUtils(request, env) {
   if (request.method === 'OPTIONS') return cors();
   if (request.method !== 'POST') return new Response(null, { status: 405 });
-  if (!isAuthed(request, env)) return adminJson({ ok: false }, 401);
+  const denied = await requireAdmin(request, env);
+  if (denied) return denied;
 
   const action = new URL(request.url).searchParams.get('action');
 

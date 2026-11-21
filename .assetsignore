@@ -34,3 +34,4 @@ SCRAPER_SETUP.md
 playwright-report/
 test-results/
 playwright.config.mjs
+*.log

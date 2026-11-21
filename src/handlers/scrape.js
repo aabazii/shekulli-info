@@ -1,5 +1,5 @@
 import { kvGet, kvSet } from '../lib/kv.js';
-import { json, cors } from '../lib/response.js';
+import { json, cors, requireAdmin } from '../lib/response.js';
 import { mirrorImage } from '../lib/r2.js';
 import { guessCategory } from '../lib/category.js';
 import { checkRateLimit } from '../lib/rateLimit.js';
@@ -101,10 +101,8 @@ async function fetchPosts(token) {
 export async function handleScrape(request, env) {
   if (request.method === 'OPTIONS') return cors();
 
-  const authHeader = (request.headers.get('Authorization') || '').replace('Bearer ', '');
-  if (!env.ADMIN_PASSWORD || authHeader !== env.ADMIN_PASSWORD) {
-    return json({ ok: false, message: 'Unauthorized' }, 401);
-  }
+  const denied = await requireAdmin(request, env);
+  if (denied) return denied;
 
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   if (!await checkRateLimit(env, `scrape:${ip}`, 5, 60)) {

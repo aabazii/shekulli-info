@@ -114,20 +114,51 @@ function formatDate(ts) {
   });
 }
 
+/* ── Output escaping (XSS protection) ─────────────────────────────
+   Article text comes from Facebook / third-party RSS — never trust it.
+   Always pass dynamic values through these before putting them in HTML. */
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+
+/* Only allow http(s) URLs and same-origin paths; anything else (javascript:, data:, …) → '' */
+function safeUrl(u) {
+  u = String(u == null ? '' : u).trim();
+  if (!u) return '';
+  if (/^\/(?![\/\\])/.test(u)) return u;
+  try {
+    const parsed = new URL(u);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.href;
+  } catch (e) {}
+  return '';
+}
+
+/* Safe for use inside CSS url('…') — percent-encodes quotes, parens, backslashes, whitespace */
+function cssUrl(u) {
+  return safeUrl(u).replace(/['"()\\\s]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'));
+}
+
+/* Link to an article page */
+function articleHref(id) {
+  return 'article?id=' + encodeURIComponent(id);
+}
+
 /* Build a story card <a> element */
 function buildCard(article, size) {
   const a = document.createElement('a');
-  a.href = 'article?id=' + article.id;
+  a.href = articleHref(article.id);
   a.className = 'story' + (size === 'lg' ? ' card--lg' : size === 'sm' ? ' card--sm' : '');
 
   const photoHtml = size !== 'sm'
-    ? '<div class="story__photo" ' + (article.photo ? 'data-bg="' + article.photo + '"' : 'style="background:linear-gradient(135deg,#1d2f55,#0b1830)"') + '></div>'
+    ? '<div class="story__photo" ' + (cssUrl(article.photo) ? 'data-bg="' + escHtml(cssUrl(article.photo)) + '"' : 'style="background:linear-gradient(135deg,#1d2f55,#0b1830)"') + '></div>'
     : '';
 
   a.innerHTML = photoHtml + `
     <div class="story__copy">
-      <span class="kicker">${article.category.toUpperCase()}</span>
-      <h3 class="story__headline">${article.title}</h3>
+      <span class="kicker">${escHtml(String(article.category || '').toUpperCase())}</span>
+      <h3 class="story__headline">${escHtml(article.title)}</h3>
       <span class="meta">${timeAgo(article.published)}</span>
     </div>`;
   return a;
@@ -136,15 +167,16 @@ function buildCard(article, size) {
 /* Build a horizontal list-style card (category page) */
 function buildListCard(article) {
   const a = document.createElement('a');
-  a.href = 'article?id=' + article.id;
+  a.href = articleHref(article.id);
   a.className = 'story';
   a.style.cssText = 'display:grid;grid-template-columns:200px 1fr;gap:24px;border-top:1px solid var(--rule);padding-top:18px;';
-  const _listPhoto = '<div class="story__photo" style="aspect-ratio:4/3;margin:0;' + (!article.photo ? 'background:linear-gradient(135deg,#1d2f55,#0b1830)' : '') + '"' + (article.photo ? ' data-bg="' + article.photo + '"' : '') + '></div>';
+  const _bg = cssUrl(article.photo);
+  const _listPhoto = '<div class="story__photo" style="aspect-ratio:4/3;margin:0;' + (!_bg ? 'background:linear-gradient(135deg,#1d2f55,#0b1830)' : '') + '"' + (_bg ? ' data-bg="' + escHtml(_bg) + '"' : '') + '></div>';
   a.innerHTML = _listPhoto + `
     <div class="story__copy">
-      <span class="kicker">${article.category.toUpperCase()}</span>
-      <h3 class="story__headline" style="font-size:22px;">${article.title}</h3>
-      <p class="deck" style="margin:6px 0 0;font-size:15px;">${article.standfirst}</p>
+      <span class="kicker">${escHtml(String(article.category || '').toUpperCase())}</span>
+      <h3 class="story__headline" style="font-size:22px;">${escHtml(article.title)}</h3>
+      <p class="deck" style="margin:6px 0 0;font-size:15px;">${escHtml(article.standfirst)}</p>
       <span class="meta" style="margin-top:8px;display:block;">${timeAgo(article.published)}</span>
     </div>`;
   return a;
@@ -154,5 +186,5 @@ window.ShekullDB = {
   getArticles, getArticleById, getArticlesByCategory,
   saveArticle, deleteArticle,
   timeAgo, formatDate, buildCard, buildListCard,
-  refreshFromAPI
+  refreshFromAPI, escHtml, safeUrl, cssUrl, articleHref
 };

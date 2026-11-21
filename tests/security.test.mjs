@@ -34,6 +34,14 @@ describe('isAuthed', () => {
     expect(isAuthed(mockRequest('correct'), { ADMIN_PASSWORD: 'correct' })).toBe(false);
   });
 
+  it('rejects a token that is a prefix of the password', () => {
+    expect(isAuthed(mockRequest('Bearer corr'), { ADMIN_PASSWORD: 'correct' })).toBe(false);
+  });
+
+  it('rejects a token that extends the password', () => {
+    expect(isAuthed(mockRequest('Bearer correctX'), { ADMIN_PASSWORD: 'correct' })).toBe(false);
+  });
+
   it('is not vulnerable to empty-string ADMIN_PASSWORD', () => {
     // empty ADMIN_PASSWORD is falsy → fail-closed
     expect(isAuthed(mockRequest('Bearer '), { ADMIN_PASSWORD: '' })).toBe(false);
@@ -110,7 +118,7 @@ describe('No hardcoded credential fallbacks', () => {
   it('isAuthed fails closed without ADMIN_PASSWORD', () => {
     // If someone deploys without setting the env var, every request must be rejected
     const requests = [
-      mockRequest('Bearer shekulli2026'),
+      mockRequest('Bearer some-old-password'),
       mockRequest('Bearer admin'),
       mockRequest('Bearer password'),
       mockRequest('Bearer '),

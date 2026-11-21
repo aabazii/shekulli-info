@@ -1,8 +1,9 @@
 node_modules/
+# Secrets — never commit env files (only *.example templates)
 .env
-.env.local
-.env*.local
-.env.migration
+.env.*
+!.env.example
+!**/.env.example
 posts.json
 scraped_posts.json
 facebook-debug.*
@@ -15,3 +16,9 @@ server/debug/
 .wrangler/
 test-results/
 playwright-report/
+
+# Logs and debug dumps (may contain session data / tokens)
+*.log
+server/fb-*.html
+server/fb-*.png
+.claude/settings.local.json

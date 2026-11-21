@@ -204,7 +204,7 @@ async function scrapeFacebookPosts() {
     console.log('   2. (Optional) Edit categories - change "Lajme" to appropriate category');
     console.log('   3. Copy the JSON content');
     console.log('   4. Go to: https://shekulli-info.onrender.com/admin');
-    console.log('   5. Login with password: shekulli2026');
+    console.log('   5. Log in with your admin password');
     console.log('   6. Paste JSON and click "Importo"\n');
     console.log('✨ All done! Your posts will appear on the site.\n');
 

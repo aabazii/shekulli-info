@@ -1,10 +1,11 @@
 import { kvGet, kvSet } from '../../lib/kv.js';
-import { adminJson, cors, isAuthed } from '../../lib/response.js';
+import { adminJson, cors, requireAdmin } from '../../lib/response.js';
 
 export async function handleEdit(request, env) {
   if (request.method === 'OPTIONS') return cors();
   if (request.method !== 'PUT') return adminJson({ ok: false, message: 'Method not allowed' }, 405);
-  if (!isAuthed(request, env)) return adminJson({ ok: false, message: 'Unauthorized' }, 401);
+  const denied = await requireAdmin(request, env);
+  if (denied) return denied;
 
   try {
     const { article } = await request.json();

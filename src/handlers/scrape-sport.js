@@ -1,4 +1,4 @@
-import { readPosts, updatePosts, readDeletedIds, finalise } from '../lib/posts.js';
+import { getPostsByIds, readDeletedIds, savePosts, countPosts } from '../lib/posts.js';
 import { adminJson, cors, requireAdmin } from '../lib/response.js';
 import { mirrorImage } from '../lib/r2.js';
 import { normaliseArticle } from '../lib/validate.js';
@@ -78,13 +78,12 @@ export async function runScrapeSport(env) {
 
     if (raw.length === 0) return json({ ok: true, message: 'No processable items' });
 
-    const blocklist = await readDeletedIds(env);
-    const { posts: snapshot } = await readPosts(env);
-    const known = new Set(snapshot.map(p => String(p.id)));
+    const ids = raw.map(item => item.id);
+    const [blocklist, existing] = await Promise.all([readDeletedIds(env, ids), getPostsByIds(env, ids)]);
 
     // L1: only mirror images for items we don't already have (used to re-download every feed image every run)
     await Promise.all(raw.map(async item => {
-      if (item.photo && !known.has(item.id) && !blocklist.has(item.id)) {
+      if (item.photo && !existing.has(item.id) && !blocklist.has(item.id)) {
         item.photo = await mirrorImage(item.photo, env);
       }
     }));
@@ -96,30 +95,27 @@ export async function runScrapeSport(env) {
       hasVideo: false, postUrl: item.link, author: 'Gazeta Express', published: item.published,
     }, { truncate: true })).filter(r => r.errors.length === 0).map(r => r.article);
 
-    // M3: merge into the current posts with a versioned write
+    // Add new items; update existing ones only when the text grew and no editor touched them
     let added = 0, updated = 0;
-    const { changed, posts: merged } = await updatePosts(env, existing => {
-      added = 0; updated = 0;
-      const existingMap = new Map(existing.map(p => [String(p.id), p]));
-      for (const p of posts) {
-        if (blocklist.has(p.id)) continue;
-        const prev = existingMap.get(p.id);
-        if (!prev) { existingMap.set(p.id, p); added++; continue; }
-        const bodyGrew = (p.body || '').length > (prev.body || '').length + 20;
-        if (bodyGrew && !prev.editedAt) { existingMap.set(p.id, { ...prev, ...p, photo: prev.photo || p.photo }); updated++; }
-      }
-      if (added === 0 && updated === 0) return null;
-      return finalise([...existingMap.values()], blocklist);
-    });
+    const toSave = [];
+    for (const p of posts) {
+      if (blocklist.has(p.id)) continue;
+      const prev = existing.get(p.id);
+      if (!prev) { toSave.push(p); added++; continue; }
+      const bodyGrew = (p.body || '').length > (prev.body || '').length + 20;
+      if (bodyGrew && !prev.editedAt) { toSave.push({ ...prev, ...p, photo: prev.photo || p.photo }); updated++; }
+    }
 
-    if (!changed) {
+    if (!toSave.length) {
       return json({ ok: true, message: `No new sport posts (${posts.length} checked)` });
     }
+    await savePosts(env, toSave);
+    const total = await countPosts(env);
 
     const parts = [];
     if (added)   parts.push(`${added} new`);
     if (updated) parts.push(`${updated} updated`);
-    return json({ ok: true, message: `✅ Sport: ${parts.join(', ')} (${merged.length} total)` });
+    return json({ ok: true, message: `✅ Sport: ${parts.join(', ')} (${total} total)` });
   } catch (e) {
     console.error('Sport scrape error:', e);
     return { ok: false, message: 'Internal server error' };

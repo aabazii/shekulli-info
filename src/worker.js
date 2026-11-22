@@ -15,6 +15,11 @@ import { handleVerify }     from './handlers/admin/verify.js';
 import { handleLogout }     from './handlers/admin/logout.js';
 import { handleFixtures }   from './handlers/fixtures.js';
 import { handleSecurityTxt } from './handlers/security-txt.js';
+import { handleSearch }     from './handlers/search.js';
+import { handleRelated }    from './handlers/related.js';
+import { handleBreaking, handleAdminBreaking } from './handlers/breaking.js';
+import { handleRss, handleNewsSitemap } from './handlers/feeds.js';
+import { ensureArchive }    from './lib/migrate.js';
 import { redirectToHttps, redirectToApex } from './lib/http.js';
 import { dailyBackup, BACKUP_PREFIX, BACKUP_CRON } from './lib/backup.js';
 import { SECURITY_HEADERS } from './lib/headers.js';
@@ -23,7 +28,15 @@ import { edgeCached, edgeKey } from './lib/cache.js';
 const ADMIN_ROUTES = new Set([
   '/api/admin/delete', '/api/admin/edit', '/api/admin/upload',
   '/api/admin/utils',  '/api/admin/import', '/api/admin/verify', '/api/admin/logout',
+  '/api/admin/breaking',
   '/api/scrape',       '/api/scrape-sport',
+]);
+
+// Routes that read or write the D1 archive: make sure the one-time KV → D1 copy has run first
+const ARCHIVE_ROUTES = new Set([
+  '/api/articles', '/api/views', '/api/search', '/api/related', '/api/scrape', '/api/scrape-sport',
+  '/api/admin/delete', '/api/admin/edit', '/api/admin/utils', '/api/admin/import',
+  '/article', '/sitemap.xml', '/news-sitemap.xml', '/rss.xml',
 ]);
 
 const PUBLIC_CORS = {
@@ -60,6 +73,12 @@ const ROUTES = {
   '/api/admin/verify':   handleVerify,
   '/api/admin/logout':   handleLogout,
   '/api/fixtures':       handleFixtures,
+  '/api/search':         handleSearch,
+  '/api/related':        handleRelated,
+  '/api/breaking':       handleBreaking,
+  '/api/admin/breaking': handleAdminBreaking,
+  '/rss.xml':            handleRss,
+  '/news-sitemap.xml':   handleNewsSitemap,
   '/.well-known/security.txt': handleSecurityTxt,
   '/security.txt':       handleSecurityTxt,
 };
@@ -68,7 +87,8 @@ const ROUTES = {
 // export as an entrypoint and refuses to start on a plain value (e.g. a string).
 export default {
   async scheduled(controller, env, ctx) {
-    // M3: daily R2 backup of the posts blob (30 days kept)
+    await ensureArchive(env);
+    // M3: daily R2 backup of the posts archive (30 days kept)
     if (controller.cron === BACKUP_CRON) {
       const key = await dailyBackup(env);
       console.log('Backup written:', key);
@@ -95,6 +115,9 @@ async function route(request, env, ctx) {
   }
 
   const { pathname } = new URL(request.url);
+  if (ARCHIVE_ROUTES.has(pathname)) {
+    try { await ensureArchive(env); } catch (e) { console.error('Archive migration failed:', e); }
+  }
   const handler = ROUTES[pathname];
   if (handler) return handler(request, env, ctx);
 

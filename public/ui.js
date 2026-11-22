@@ -141,6 +141,25 @@
       .map((x) => x.a);
   }
 
+  /* Archive-wide search (/api/search, full-text, accent-insensitive). Debounced; a
+     response is only shown if the box still holds the query it was asked for. */
+  let searchTimer = null;
+  function scheduleServerSearch(input, q, local) {
+    clearTimeout(searchTimer);
+    if (q.trim().length < 2) return;
+    searchTimer = setTimeout(() => {
+      fetch('/api/search?limit=20&q=' + encodeURIComponent(q.trim()))
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!d || !Array.isArray(d.results) || (input.value || '') !== q) return;
+          const seen = new Set(d.results.map((a) => String(a.id)));
+          const merged = d.results.concat(local.filter((a) => !seen.has(String(a.id))));
+          renderSearchResults(merged.slice(0, 20), q);
+        })
+        .catch(() => { /* keep the local results */ });
+    }, 250);
+  }
+
   const CATEGORIES = ['Politikë','Kosovë','Botë','Ekonomi','Sport','Kulturë','Opinion'];
 
   function renderSearchResults(results, q) {
@@ -214,8 +233,10 @@
           'input',
           () => {
             const q = input.value || '';
-            const res = searchIndex(q);
-            renderSearchResults(res, q);
+            // Instant results from the local cache, then the whole archive from the server
+            const local = searchIndex(q);
+            renderSearchResults(local, q);
+            scheduleServerSearch(input, q, local);
           },
           { passive: true }
         );
@@ -300,6 +321,68 @@
     }, { passive: true });
   }
 
+  /* Breaking-news banner, switched on by an editor in the admin panel (/api/breaking).
+     A reader can close it; it comes back when the editor publishes a new one. */
+  const BREAKING_DISMISS_KEY = 'shk_breaking_dismissed';
+  function initBreaking() {
+    if (qs('.ui-breaking')) return;
+    fetch('/api/breaking')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => {
+        if (!b || !b.active || !b.text) return;
+        const stamp = String(b.updatedAt || b.text);
+        try { if (sessionStorage.getItem(BREAKING_DISMISS_KEY) === stamp) return; } catch (e) {}
+
+        if (!document.getElementById('ui-breaking-style')) {
+          const st = document.createElement('style');
+          st.id = 'ui-breaking-style';
+          st.textContent =
+            '.ui-breaking{display:flex;align-items:center;gap:12px;background:var(--brand-red,#c8102e);color:#fff;' +
+            'font-family:var(--font-sans);font-size:14px;line-height:1.35;padding:10px 16px;}' +
+            '.ui-breaking__label{flex:none;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;' +
+            'background:rgba(255,255,255,.18);border-radius:3px;padding:3px 7px;}' +
+            '.ui-breaking__text{flex:1;min-width:0;color:inherit;text-decoration:none;font-weight:600;}' +
+            'a.ui-breaking__text:hover{text-decoration:underline;}' +
+            '.ui-breaking__close{flex:none;background:none;border:0;color:inherit;font-size:20px;line-height:1;cursor:pointer;padding:0 4px;opacity:.85;}' +
+            '.ui-breaking__close:hover{opacity:1;}';
+          document.head.appendChild(st);
+        }
+
+        const bar = document.createElement('div');
+        bar.className = 'ui-breaking';
+        bar.setAttribute('role', 'status');
+        const label = document.createElement('span');
+        label.className = 'ui-breaking__label';
+        label.textContent = 'Lajm i fundit';
+        const url = safeLink(b.url);
+        const text = document.createElement(url ? 'a' : 'span');
+        text.className = 'ui-breaking__text';
+        text.textContent = b.text;
+        if (url) text.href = url;
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'ui-breaking__close';
+        close.setAttribute('aria-label', 'Mbyll');
+        close.textContent = '×';
+        close.addEventListener('click', () => {
+          bar.remove();
+          try { sessionStorage.setItem(BREAKING_DISMISS_KEY, stamp); } catch (e) {}
+        });
+        bar.append(label, text, close);
+        document.body.prepend(bar);
+      })
+      .catch(() => {});
+  }
+
+  /* Same-site path or http(s) URL; anything else (javascript:, data:, …) → '' */
+  function safeLink(u) {
+    u = String(u == null ? '' : u).trim();
+    if (!u) return '';
+    if (/^\/(?![\/\\])/.test(u)) return u;
+    try { const p = new URL(u); if (p.protocol === 'https:' || p.protocol === 'http:') return p.href; } catch (e) {}
+    return '';
+  }
+
   function wireButtons() {
     const menuBtn = qs('[data-action="menu"]');
     const searchBtn = qs('[data-action="search"]');
@@ -312,6 +395,7 @@
     initProgressBar();
     initBackToTop();
     initLazyImages();
+    initBreaking();
   }
 
   if (document.readyState === 'loading') {

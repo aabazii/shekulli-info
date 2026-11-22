@@ -72,21 +72,29 @@ request as `http://shekulli.info/…` and the HTTP→HTTPS redirect loops locall
 
 ## Data and backups
 
-- All posts live in one KV value, `posts` (max 500), with a version number in its KV metadata.
-  Every writer (cron scrape, admin edit/delete/import/utils, sport scrape) goes through
-  `updatePosts()` in `src/lib/posts.js`, which re-checks the version before writing and retries
-  on conflict. Deleted IDs are kept in `deleted_ids` and are never re-added by a scrape, and posts
-  an editor has saved (`editedAt`) are never overwritten with Facebook text.
-- KV is eventually consistent between Cloudflare locations, so this greatly reduces but cannot
-  fully rule out lost updates between writers in different locations. The complete fix is to
-  move posts to D1 (one row per post) or serialise writes through a Durable Object.
-- **Backups:** the `17 3 * * *` cron copies `posts` to R2 as `backups/posts-YYYY-MM-DD.json`
+- **Archive (D1, binding `DB`)**: every article is a row in `posts` — no size cap and no age cutoff,
+  so shared links keep working. Schema lives in `migrations/*.sql`; CI applies new migrations
+  (`wrangler d1 migrations apply DB --remote`) before each deploy. Locally: `npm run db:migrate:local`.
+- All reads/writes go through `src/lib/posts.js`. Writers touch only the rows they change, so the
+  cron scrape and editors no longer overwrite each other. Deleted ids live in `deleted_ids` and are
+  checked inside the same SQL statement as every insert, so no scrape can bring a deleted post back.
+  Posts an editor saved (`edited_at`) are never overwritten with Facebook text.
+- **Reader features on the archive**: full-text search (`/api/search`, FTS5, accent-insensitive),
+  related articles (`/api/related`), most-read from cookie-less daily view counts (`/api/views`,
+  kept 90 days), category paging (`/api/articles?category=&offset=`), RSS (`/rss.xml`,
+  `/rss.xml?cat=Sport`), Google News sitemap (`/news-sitemap.xml`), and an editor-controlled
+  breaking-news banner (`/api/breaking`, set in the admin panel).
+- **Migration from KV**: the first request after deploy copies the old KV `posts`/`deleted_ids`
+  into D1 once (marker `settings.kv_migrated`); the KV copy is left untouched for rollback.
+- **Importing older Facebook posts**: admin panel → *Arkivi* → "Importo arkivin nga Facebook"
+  pages back through the Page's history 25 posts per step, resuming where it stopped.
+- **Backups:** D1 keeps its own point-in-time history (Time Travel). In addition, the `17 3 * * *`
+  cron exports every post to R2 as `backups/posts-YYYY-MM-DD/part-NNNN.json` (1,000 posts per file)
   and deletes backups older than 30 days. `POST /api/admin/utils?action=clear` requires
-  `&confirm=DELETE-ALL` and first writes `backups/pre-clear-<timestamp>.json`. Backups are never
+  `&confirm=DELETE-ALL` and first writes `backups/pre-clear-<timestamp>/`. Backups are never
   served through `/img/`.
-- **Restore** a backup:
+- **Restore** to a point in time (last 30 days):
 
   ```bash
-  npx wrangler r2 object get shekulli/backups/posts-YYYY-MM-DD.json --remote --file posts.json
-  npx wrangler kv key put posts --path posts.json --binding KV --remote
+  npx wrangler d1 time-travel restore shekulli --timestamp=2026-11-22T10:00:00Z
   ```

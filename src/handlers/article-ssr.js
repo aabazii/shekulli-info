@@ -1,4 +1,4 @@
-import { kvGet } from '../lib/kv.js';
+import { getPost } from '../lib/posts.js';
 import { fetchTemplate } from '../lib/assets.js';
 import { edgeCached, edgeKey } from '../lib/cache.js';
 import { isValidId } from '../lib/categories.js';
@@ -48,9 +48,9 @@ async function renderArticle(request, env, id) {
 
   let article;
   try {
-    const posts = await kvGet(env, 'posts') || [];
-    article = posts.find(p => String(p.id) === id);
-  } catch {
+    article = await getPost(env, id);
+  } catch (e) {
+    console.error('Article SSR read failed:', e);
     return env.ASSETS.fetch(request);
   }
 
@@ -103,9 +103,37 @@ async function renderArticle(request, env, id) {
     .replace(
       'id="tw-image" content="https://shekulli.info/assets/logo.png"',
       `id="tw-image" content="${image}"`
-    );
+    )
+    // Structured data for Google (News) — rendered on the server so crawlers see it without JS
+    .replace('</head>', `  <script type="application/ld+json">${articleJsonLd(article)}</script>\n</head>`);
 
   return htmlResponse(html, SSR_TTL);
+}
+
+/** NewsArticle JSON-LD. `<` is escaped so the JSON can never close the <script> element. */
+export function articleJsonLd(article) {
+  const url = `https://shekulli.info/article?id=${encodeURIComponent(article.id)}`;
+  const published = new Date(Number(article.published));
+  const modified  = new Date(Number(article.editedAt || article.published));
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'NewsArticle',
+    mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+    headline: String(article.title || '').slice(0, 110),
+    description: String(article.standfirst || article.body || '').slice(0, 300),
+    image: [absoluteImageUrl(article.photo)],
+    datePublished: Number.isFinite(published.getTime()) ? published.toISOString() : undefined,
+    dateModified: Number.isFinite(modified.getTime()) ? modified.toISOString() : undefined,
+    articleSection: article.category,
+    inLanguage: 'sq',
+    author: { '@type': 'Organization', name: article.author || 'Shekulli.info', url: 'https://shekulli.info' },
+    publisher: {
+      '@type': 'NewsMediaOrganization', name: 'Shekulli.info', url: 'https://shekulli.info',
+      logo: { '@type': 'ImageObject', url: 'https://shekulli.info/assets/logo.png' },
+    },
+    url,
+  };
+  return JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
 
 function htmlResponse(html, maxAge) {

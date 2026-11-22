@@ -1,4 +1,4 @@
-import { kvGet } from '../lib/kv.js';
+import { listPostDates } from '../lib/posts.js';
 import { edgeCached, edgeKey } from '../lib/cache.js';
 import { isValidId } from '../lib/categories.js';
 
@@ -21,15 +21,16 @@ export async function handleSitemap(request, env, ctx) {
 async function buildSitemap(env) {
   let posts = [];
   try {
-    posts = await kvGet(env, 'posts') || [];
-  } catch {
-    // serve static-only sitemap if KV is unavailable
+    // A single sitemap file may list 50,000 URLs; keep room for the static ones
+    posts = await listPostDates(env, { limit: 49_000 });
+  } catch (e) {
+    console.error('Sitemap read failed:', e); // serve the static-only sitemap
   }
 
   // L8: one post with a bad id or timestamp used to throw and 500 the whole sitemap
   const articleUrls = (Array.isArray(posts) ? posts : []).flatMap(p => {
     if (!p || !isValidId(String(p.id))) return [];
-    const d = new Date(Number(p.published));
+    const d = new Date(Number(p.editedAt || p.published));
     const url = {
       loc:        `https://shekulli.info/article?id=${encodeURIComponent(String(p.id))}`,
       changefreq: 'never',

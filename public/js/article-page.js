@@ -11,10 +11,21 @@ function showNotFound() {
   container.innerHTML = '<p style="text-align:center;padding:80px 0;font-family:var(--font-sans);">Artikulli nuk u gjet.</p>';
 }
 
+/* Related: same section, closest in time (works for archive articles too).
+   Falls back to the newest cached posts if the API is unreachable. */
+let relatedRequested = false;
 function renderRelated() {
-  if (!current || relatedEl.childElementCount > 0) return;
-  getArticles().filter(a => String(a.id) !== String(current.id)).slice(0, 2)
-    .forEach(a => relatedEl.appendChild(buildCard(a, 'sm')));
+  if (!current || relatedRequested) return;
+  relatedRequested = true;
+  const fill = (list) => {
+    if (relatedEl.childElementCount > 0) return;
+    list.filter(a => String(a.id) !== String(current.id)).slice(0, 4)
+      .forEach(a => relatedEl.appendChild(buildCard({ ...a, published: Number(a.published) }, 'sm')));
+  };
+  fetch('/api/related?limit=4&id=' + encodeURIComponent(current.id))
+    .then(r => r.ok ? r.json() : [])
+    .then(rows => fill(Array.isArray(rows) && rows.length ? rows : getArticles()))
+    .catch(() => fill(getArticles()));
 }
 
 /* M7: inject the Facebook SDK on demand (never on page load) */
@@ -64,10 +75,7 @@ function renderArticle(article) {
     document.getElementById('tw-title').content   = article.title + ' — Shekulli.info';
     document.getElementById('tw-desc').content    = _desc;
     document.getElementById('tw-image').content   = _img;
-    const _ld = document.createElement('script');
-    _ld.type = 'application/ld+json';
-    _ld.text = JSON.stringify({"@context":"https://schema.org","@type":"NewsArticle","headline":article.title,"description":_desc,"image":_img,"datePublished":new Date(article.published).toISOString(),"author":{"@type":"Organization","name":"Shekulli.info"},"publisher":{"@type":"Organization","name":"Shekulli.info","url":"https://shekulli.info"},"url":_url,"inLanguage":"sq"});
-    document.head.appendChild(_ld);
+    // NewsArticle structured data is rendered by the server (article-ssr.js)
 
     // Track view
     fetch('/api/views', {
@@ -175,6 +183,6 @@ if (cached) {
   showNotFound();
 }
 
-/* Pull fresh posts silently; fill "related" if the cache was empty on arrival */
-window.ShekullDB.refreshFromAPI(renderRelated);
+/* Keep the shared local cache fresh for the other pages */
+window.ShekullDB.refreshFromAPI(function () {});
 })();

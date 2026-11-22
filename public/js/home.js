@@ -59,14 +59,10 @@
       });
     }
     // Try to load real view counts; fall back to most recent
+    // Real view counts over the last 7 days (the API returns the posts themselves)
     fetch('/api/views?limit=5')
-      .then(r => r.json())
-      .then(({ ids }) => {
-        if (!ids || ids.length < 3) return renderMostRead(all);
-        const byId = Object.fromEntries(all.map(a => [a.id, a]));
-        const viewed = ids.map(id => byId[id]).filter(Boolean);
-        renderMostRead(viewed.length >= 3 ? viewed : all);
-      })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => renderMostRead(d && Array.isArray(d.posts) && d.posts.length >= 3 ? d.posts : all))
       .catch(() => renderMostRead(all));
 
     function sectionStrip(cat) {

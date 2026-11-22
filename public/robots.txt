@@ -2,6 +2,12 @@ User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /login
+# Pages load their content from these read-only endpoints; crawlers need them to render articles
+Allow: /api/articles
+Allow: /api/related
+Allow: /api/views
+Allow: /api/breaking
 Disallow: /api/
 
 Sitemap: https://shekulli.info/sitemap.xml
+Sitemap: https://shekulli.info/news-sitemap.xml

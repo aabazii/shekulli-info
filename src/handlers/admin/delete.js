@@ -1,6 +1,7 @@
 import { adminJson, cors, requireAdmin } from '../../lib/response.js';
 import { purgePostCaches } from '../../lib/cache.js';
-import { updatePosts, addDeletedId } from '../../lib/posts.js';
+import { deletePost, countPosts } from '../../lib/posts.js';
+import { isValidId } from '../../lib/categories.js';
 
 export async function handleDelete(request, env, ctx) {
   if (request.method === 'OPTIONS') return cors();
@@ -9,17 +10,14 @@ export async function handleDelete(request, env, ctx) {
   if (denied) return denied;
 
   const id = new URL(request.url).searchParams.get('id');
-  if (!id) return adminJson({ ok: false, message: 'Missing ?id=' }, 400);
+  if (!id || !isValidId(id)) return adminJson({ ok: false, message: 'Missing or invalid ?id=' }, 400);
 
   try {
-    // Block it first, so a scrape running right now can't bring it back
-    await addDeletedId(env, id);
-    const { posts } = await updatePosts(env, posts => {
-      const filtered = posts.filter(p => String(p.id) !== String(id));
-      return filtered.length === posts.length ? null : filtered;
-    });
+    // One transaction: remember the id (so no scrape re-adds it), drop the row and its view counts
+    const existed = await deletePost(env, id);
     purgePostCaches(request, ctx, [id]);
-    return adminJson({ ok: true, message: `Deleted post ${id}. ${posts.filter(p => String(p.id) !== String(id)).length} posts remaining.` });
+    const remaining = await countPosts(env);
+    return adminJson({ ok: true, message: `${existed ? 'Deleted' : 'Blocked'} post ${id}. ${remaining} posts remaining.` });
   } catch (e) {
     console.error('Delete error:', e);
     return adminJson({ ok: false, message: 'Internal server error' }, 500);

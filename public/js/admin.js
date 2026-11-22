@@ -91,7 +91,7 @@ async function fixImages(event) {
     const r = await adminFetch('/api/admin/utils?action=fix-images', { method: 'POST' });
     const d = await r.json();
     alert(d.message || 'Done');
-    loadArticles();
+    reloadList();
   } catch (e) {
     alert('Error: ' + e.message);
   } finally {
@@ -132,8 +132,9 @@ async function publish() {
     body,
     author: document.getElementById('f-author').value.trim() || 'Redaksia',
     photo: document.getElementById('f-photo').value.trim(),
-    published: rawId ? (db().getArticles().find(a => String(a.id) === String(rawId))?.published || Date.now()) : Number(id),
   };
+  // New article: its id is the timestamp. Existing (incl. archive) articles keep their stored date.
+  if (!rawId) article.published = Number(id);
 
   const btn = document.querySelector('.btn--primary');
   btn.disabled = true;
@@ -149,6 +150,7 @@ async function publish() {
     if (!data.ok) throw new Error(data.message);
 
     db().saveArticle(data.article || article); // update local cache with the server's cleaned copy
+    archiveExtra = archiveExtra.map(a => String(a.id) === String(article.id) ? (data.article || a) : a);
     toast('✓ Artikulli u ruajt!');
     clearForm();
     renderList();
@@ -161,7 +163,7 @@ async function publish() {
 }
 
 function editArticle(id) {
-  const a = db().getArticles().find(x => String(x.id) === String(id));
+  const a = allLoaded().find(x => String(x.id) === String(id));
   if (!a) return;
   document.getElementById('edit-id').value = a.id;
   document.getElementById('f-title').value = a.title;
@@ -184,6 +186,8 @@ async function removeArticle(id) {
     if (!data.ok) throw new Error(data.message);
     // Also remove from local cache so UI updates immediately
     db().deleteArticle(id);
+    archiveExtra = archiveExtra.filter(a => String(a.id) !== String(id));
+    if (archiveTotal) archiveTotal--;
     renderList();
     toast('✓ Artikulli u fshi.');
   } catch (err) {
@@ -194,6 +198,43 @@ async function removeArticle(id) {
 const CATS = ['Të gjitha', 'Politikë', 'Kosovë', 'Botë', 'Ekonomi', 'Sport', 'Kulturë', 'Opinion', 'Lajme'];
 let activeFilter = 'Të gjitha';
 let viewCounts = {};
+let archiveExtra = [];   // older articles loaded with "Shfaq më shumë"
+let archiveTotal = 0;    // posts in the whole archive (from archive-status)
+const LIST_PAGE = 100;
+
+/* Newest 100 from the shared cache + whatever older pages were loaded, without duplicates */
+function allLoaded() {
+  const seen = new Set();
+  return db().getArticles().concat(archiveExtra).filter(a => {
+    const k = String(a.id);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+async function loadMoreArticles() {
+  const btn = document.getElementById('btn-list-more');
+  btn.disabled = true;
+  btn.textContent = 'Duke ngarkuar…';
+  try {
+    const r = await fetch('/api/articles?limit=' + LIST_PAGE + '&offset=' + allLoaded().length, { cache: 'no-cache' });
+    const rows = r.ok ? await r.json() : [];
+    archiveExtra = archiveExtra.concat(rows.map(a => ({ ...a, published: Number(a.published) })));
+    renderList();
+  } catch (e) {
+    toast('❌ Nuk u ngarkuan: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Shfaq më shumë';
+  }
+}
+
+function reloadList() {
+  archiveExtra = [];
+  window.ShekullDB.refreshFromAPI(() => renderList(), { fresh: true });
+  loadArchiveStatus();
+}
 
 async function loadViewCounts() {
   try {
@@ -216,10 +257,12 @@ function renderFilterChips() {
 }
 
 function renderList() {
-  const { getArticles, timeAgo, escHtml, articleHref } = db();
-  const all = getArticles();
+  const { timeAgo, escHtml, articleHref } = db();
+  const all = allLoaded();
   const articles = activeFilter === 'Të gjitha' ? all : all.filter(a => a.category === activeFilter);
-  document.getElementById('count').textContent = all.length;
+  document.getElementById('count').textContent = archiveTotal > all.length ? all.length + ' nga ' + archiveTotal : all.length;
+  const moreBtn = document.getElementById('btn-list-more');
+  if (moreBtn) moreBtn.hidden = !(archiveTotal > all.length);
   const list = document.getElementById('article-list');
   list.innerHTML = '';
   if (articles.length === 0) {
@@ -253,7 +296,88 @@ function renderList() {
   });
 }
 
+/* ── Breaking-news banner ─────────────────────────────────────── */
+async function loadBreaking() {
+  try {
+    const r = await adminFetch('/api/admin/breaking', { cache: 'no-store' });
+    const d = await r.json();
+    const b = (d && d.breaking) || {};
+    document.getElementById('b-text').value = b.text || '';
+    document.getElementById('b-url').value = b.url || '';
+    setBreakingStatus(!!b.active);
+  } catch (e) { /* not fatal */ }
+}
+
+function setBreakingStatus(active) {
+  const el = document.getElementById('b-status');
+  el.textContent = active ? 'AKTIV — shfaqet në faqe' : 'Joaktiv';
+  el.style.color = active ? 'var(--brand-red)' : 'var(--ink-3)';
+}
+
+async function saveBreaking(active) {
+  const text = document.getElementById('b-text').value.trim();
+  const url = document.getElementById('b-url').value.trim();
+  if (active && !text) { toast('⚠ Shkruani tekstin e lajmit.'); return; }
+  try {
+    const r = await adminFetch('/api/admin/breaking', active
+      ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, url, active: true }) }
+      : { method: 'DELETE' });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.message);
+    setBreakingStatus(!!d.breaking.active);
+    toast(active ? '✓ Lajmi i fundit u publikua (shfaqet brenda ~30 sekondave).' : '✓ Banneri u çaktivizua.');
+  } catch (err) {
+    toast('❌ Gabim: ' + err.message);
+  }
+}
+
+/* ── Archive: size + importing older posts from the Facebook page ── */
+async function loadArchiveStatus() {
+  try {
+    const r = await adminFetch('/api/admin/utils?action=archive-status', { method: 'POST' });
+    const d = await r.json();
+    if (!d.ok) return;
+    archiveTotal = d.total || 0;
+    const bf = d.backfill;
+    document.getElementById('archive-status').textContent =
+      archiveTotal + ' artikuj në arkiv' + (bf ? (bf.done ? ' · importi nga Facebook përfundoi' : ' · importi nga Facebook: ' + (bf.added || 0) + ' të shtuar deri tani') : '');
+    const btn = document.getElementById('btn-backfill');
+    if (bf && bf.done) { btn.textContent = '✓ Arkivi i Facebook-ut u importua'; btn.disabled = true; }
+    renderList();
+  } catch (e) { /* not fatal */ }
+}
+
+let backfillRunning = false;
+async function runBackfill() {
+  if (backfillRunning) { backfillRunning = false; return; } // second click = stop
+  backfillRunning = true;
+  const btn = document.getElementById('btn-backfill');
+  let added = 0;
+  try {
+    // Each call imports one page (25 posts) of older Facebook posts; keep going until the oldest
+    for (let i = 0; i < 400 && backfillRunning; i++) {
+      btn.textContent = '⏳ Duke importuar… (' + added + ') — kliko për ta ndalur';
+      const r = await adminFetch('/api/admin/utils?action=backfill', { method: 'POST' });
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.message);
+      added += d.added || 0;
+      if (d.done) break;
+    }
+    toast('✓ U shtuan ' + added + ' artikuj të vjetër.');
+  } catch (err) {
+    toast('❌ Importi u ndal: ' + err.message);
+  } finally {
+    backfillRunning = false;
+    btn.textContent = '📚 Importo arkivin nga Facebook';
+    reloadList();
+  }
+}
+
 /* Event wiring (no inline on*= handlers — the CSP forbids inline script) */
+document.getElementById('b-publish').addEventListener('click', () => saveBreaking(true));
+document.getElementById('b-clear').addEventListener('click', () => saveBreaking(false));
+document.getElementById('btn-backfill').addEventListener('click', runBackfill);
+document.getElementById('btn-list-more').addEventListener('click', loadMoreArticles);
 document.getElementById('btn-fix-images').addEventListener('click', fixImages);
 document.getElementById('btn-logout').addEventListener('click', logout);
 document.getElementById('btn-clear').addEventListener('click', clearForm);
@@ -264,6 +388,8 @@ document.getElementById('f-photo').addEventListener('input', (e) => updatePhotoP
 
 window.addEventListener('load', () => {
   renderFilterChips();
+  loadBreaking();
+  loadArchiveStatus();
   loadViewCounts().then(() => renderList());
   window.ShekullDB.refreshFromAPI(() => { loadViewCounts().then(() => renderList()); }, { fresh: true });
 });

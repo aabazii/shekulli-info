@@ -13,6 +13,13 @@ not_found_handling = "404-page"
 binding = "KV"
 id = "c214c0482e8043a091f472b1477598a5"
 
+# Article archive (posts, deleted ids, views, settings). Schema: migrations/*.sql
+[[d1_databases]]
+binding = "DB"
+database_name = "shekulli"
+database_id = "00000000-0000-0000-0000-000000000000"  # replaced with the real id from `npx wrangler d1 create shekulli`
+migrations_dir = "migrations"
+
 [[r2_buckets]]
 binding = "BUCKET"
 bucket_name = "shekulli"

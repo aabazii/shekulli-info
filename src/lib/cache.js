@@ -1,4 +1,8 @@
 import { clientKey } from './http.js';
+import { CATEGORIES } from './categories.js';
+
+// Header that carries our intended Cache-Control through the edge cache (see edgeCached)
+const CC_HEADER = 'X-Shk-Cache-Control';
 
 /**
  * H3: edge caching through the Cache API (caches.default).
@@ -47,7 +51,7 @@ export async function edgeCached(request, env, ctx, key, produce, { onLimited } 
 
   if (cacheable) {
     const hit = await cache.match(cacheReq);
-    if (hit) return hit;
+    if (hit) return restoreCacheControl(hit);
   }
 
   if (onLimited && await publicLimited(request, env)) return onLimited();
@@ -57,8 +61,25 @@ export async function edgeCached(request, env, ctx, key, produce, { onLimited } 
       || !/\bpublic\b/.test(res.headers.get('Cache-Control') || '')) {
     return res;
   }
-  const put = cache.put(cacheReq, res.clone()).catch(() => {});
+  const stored = res.clone();
+  const toStore = new Response(stored.body, stored);
+  toStore.headers.set(CC_HEADER, res.headers.get('Cache-Control'));
+  const put = cache.put(cacheReq, toStore).catch(() => {});
   if (ctx?.waitUntil) ctx.waitUntil(put); else await put;
+  return res;
+}
+
+/**
+ * Cloudflare's zone "Browser Cache TTL" (4 h by default) rewrites a shorter
+ * Cache-Control on responses served from the cache, so browsers kept the news
+ * list for 4 hours. We store our own value alongside and put it back on hits.
+ */
+export function restoreCacheControl(hit) {
+  const intended = hit.headers.get(CC_HEADER);
+  if (!intended) return hit;
+  const res = new Response(hit.body, hit);
+  res.headers.set('Cache-Control', intended);
+  res.headers.delete(CC_HEADER);
   return res;
 }
 
@@ -74,7 +95,10 @@ export function purgeEdge(request, ctx, keys) {
 export function purgePostCaches(request, ctx, ids = []) {
   const keys = [
     edgeKey(request, '/api/articles', { limit: 100, offset: 0 }),
+    ...CATEGORIES.map(category => edgeKey(request, '/api/articles', { category, limit: 20, offset: 0 })),
     edgeKey(request, '/sitemap.xml'),
+    edgeKey(request, '/news-sitemap.xml'),
+    edgeKey(request, '/rss.xml'),
     ...ids.filter(Boolean).flatMap(id => [
       edgeKey(request, '/article', { id: String(id) }),
       edgeKey(request, '/api/articles', { id: String(id), limit: 100, offset: 0 }),

@@ -1,10 +1,10 @@
-import { kvGet } from '../lib/kv.js';
+import { listPosts, getPost } from '../lib/posts.js';
 import { json, publicJson } from '../lib/response.js';
 import { edgeCached, edgeKey } from '../lib/cache.js';
 import { isCategory, isValidId } from '../lib/categories.js';
 
 export const MAX_LIMIT  = 100;
-export const MAX_OFFSET = 500; // the store never holds more than 500 posts
+export const MAX_OFFSET = 100_000; // the archive keeps every post
 const TTL = 60;
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
@@ -12,7 +12,7 @@ const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 /**
  * H3: only known parameters, clamped. Returns null when a parameter is
  * syntactically invalid (unknown category or malformed id) — the answer
- * is then always [] and needs no KV read.
+ * is then always [] and needs no database read.
  */
 export function parseArticleQuery(url) {
   const sp = url.searchParams;
@@ -41,11 +41,12 @@ export async function handleArticles(request, env, ctx) {
 
   return edgeCached(request, env, ctx, articlesKey(request, q), async () => {
     try {
-      const posts = await kvGet(env, 'posts') || [];
-      let filtered = posts;
-      if (q.id) filtered = filtered.filter(p => String(p.id) === q.id);
-      if (q.category) filtered = filtered.filter(p => p.category === q.category);
-      return publicJson(filtered.slice(q.offset, q.offset + q.limit), TTL);
+      if (q.id) {
+        const post = await getPost(env, q.id);
+        const match = post && (!q.category || post.category === q.category);
+        return publicJson(match && q.offset === 0 ? [post] : [], TTL);
+      }
+      return publicJson(await listPosts(env, q), TTL);
     } catch (e) {
       console.error('Articles error:', e);
       return json({ error: 'Internal server error' }, 500);

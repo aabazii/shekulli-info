@@ -4,6 +4,7 @@ import { handleFixtures } from '../../src/handlers/fixtures.js';
 import { handleSitemap } from '../../src/handlers/sitemap.js';
 import { edgeKey } from '../../src/lib/cache.js';
 import { readFileSync } from 'node:fs';
+import { makeD1, seed } from './helpers/d1.mjs';
 
 const posts = Array.from({ length: 150 }, (_, i) => ({
   id: `fb_${i}`, title: `T${i}`, category: i % 2 ? 'Sport' : 'Politikë', published: Date.now() - i * 60000,
@@ -24,7 +25,7 @@ function installCache() {
 
 function env(extra = {}) {
   return {
-    KV: { get: vi.fn(async () => posts) },
+    DB: seed(makeD1(), posts),
     PUBLIC_LIMITER: { limit: vi.fn(async () => ({ success: true })) },
     ...extra,
   };
@@ -41,9 +42,10 @@ describe('H3: /api/articles limit/offset clamping', () => {
     expect(q('?limit=-5').limit).toBe(1);
     expect(q('?limit=abc').limit).toBe(100);
   });
-  it('clamps offset to ≥ 0 (and ≤ 500)', () => {
+  it('clamps offset to ≥ 0 (and to the archive maximum)', () => {
     expect(q('?offset=-10').offset).toBe(0);
-    expect(q('?offset=99999').offset).toBe(500);
+    expect(q('?offset=99999').offset).toBe(99999);
+    expect(q('?offset=999999999').offset).toBe(100000);
   });
   it('rejects unknown categories and malformed ids', () => {
     expect(q('?category=Nope')).toBeNull();
@@ -68,12 +70,12 @@ describe('H3: cache headers and edge caching', () => {
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
   });
 
-  it('second request is served from the edge cache without reading KV', async () => {
+  it('second request is served from the edge cache without reading the database', async () => {
     const e = env();
     await handleArticles(get('/api/articles?limit=100'), e, ctx);
     const res = await handleArticles(get('/api/articles?limit=100'), e, ctx);
     expect(res.status).toBe(200);
-    expect(e.KV.get).toHaveBeenCalledTimes(1);
+    expect(e.DB.queries).toBe(1);
   });
 
   it('cache-busting / unknown params and param order map to the same key', async () => {
@@ -81,7 +83,7 @@ describe('H3: cache headers and edge caching', () => {
     await handleArticles(get('/api/articles?limit=100&t=1'), e, ctx);
     await handleArticles(get('/api/articles?t=2&foo=bar&limit=100&offset=0'), e, ctx);
     await handleArticles(get('/api/articles'), e, ctx);
-    expect(e.KV.get).toHaveBeenCalledTimes(1);
+    expect(e.DB.queries).toBe(1);
     expect([...store.keys()]).toEqual([edgeKey(get('/'), '/api/articles', { limit: 100, offset: 0 })]);
   });
 
@@ -96,7 +98,7 @@ describe('H3: cache headers and edge caching', () => {
     const e = env({ PUBLIC_LIMITER: { limit: vi.fn(async () => ({ success: false })) } });
     const res = await handleArticles(get('/api/articles?category=Sport'), e, ctx);
     expect(res.status).toBe(429);
-    expect(e.KV.get).not.toHaveBeenCalled();
+    expect(e.DB.queries).toBe(0);
   });
 
   it('fixtures: one upstream call serves many visitors; live matches get 30 s', async () => {
@@ -131,7 +133,7 @@ describe('H3: cache headers and edge caching', () => {
     const res = await handleSitemap(get('/sitemap.xml'), e, ctx);
     await handleSitemap(get('/sitemap.xml'), e, ctx);
     expect(res.headers.get('Cache-Control')).toBe('public, max-age=3600');
-    expect(e.KV.get).toHaveBeenCalledTimes(1);
+    expect(e.DB.queries).toBe(1);
   });
 });
 

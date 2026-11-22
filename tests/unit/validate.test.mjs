@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { normaliseArticle, cleanPhoto, cleanLink } from '../../src/lib/validate.js';
 import { handleEdit } from '../../src/handlers/admin/edit.js';
 import { handleImport } from '../../src/handlers/admin/import.js';
+import { makeD1, seed } from './helpers/d1.mjs';
+import { listPosts, countPosts } from '../../src/lib/posts.js';
 import { createSessionToken, SESSION_COOKIE } from '../../src/lib/session.js';
 
 const good = { id: 'fb_123', title: 'Titulli', standfirst: 'Hyrja', body: 'Teksti', category: 'Sport', published: 1_760_000_000_000 };
@@ -85,47 +87,38 @@ async function adminReq(path, method, body) {
     body: JSON.stringify(body),
   });
 }
-function kvEnv(posts = []) {
-  const store = new Map([['posts', JSON.stringify(posts)]]);
-  return {
-    SESSION_SECRET: SECRET,
-    KV: {
-      get: vi.fn(async (k, o) => { const v = store.get(k); return v == null ? null : (o?.type === 'json' || o === 'json' ? JSON.parse(v) : v); }),
-      getWithMetadata: vi.fn(async (k) => { const v = store.get(k); return { value: v == null ? null : JSON.parse(v), metadata: store.get(`meta:${k}`) || null }; }),
-      put: vi.fn(async (k, v, o) => { store.set(k, v); if (o?.metadata) store.set(`meta:${k}`, o.metadata); }),
-    },
-    _store: store,
-  };
+function dbEnv(posts = []) {
+  return { SESSION_SECRET: SECRET, DB: seed(makeD1(), posts) };
 }
 
 describe('M4: admin edit/import validation', () => {
   it('edit rejects an invalid article with 400 and writes nothing', async () => {
-    const env = kvEnv();
+    const env = dbEnv();
     const res = await handleEdit(await adminReq('/api/admin/edit', 'PUT', { article: { ...good, id: '../../x' } }), env, {});
     expect(res.status).toBe(400);
-    expect(env.KV.put).not.toHaveBeenCalled();
+    expect(await countPosts(env)).toBe(0);
   });
 
   it('edit stores only the cleaned article', async () => {
-    const env = kvEnv();
+    const env = dbEnv();
     const res = await handleEdit(await adminReq('/api/admin/edit', 'PUT', { article: { ...good, photo: 'javascript:alert(1)', role: 'admin' } }), env, {});
     expect(res.status).toBe(200);
-    const stored = JSON.parse(env._store.get('posts'));
+    const stored = await listPosts(env, { limit: 10 });
     expect(stored[0].photo).toBe('');
     expect(stored[0]).not.toHaveProperty('role');
   });
 
   it('edit rejects oversized request bodies with 413', async () => {
-    const env = kvEnv();
+    const env = dbEnv();
     const res = await handleEdit(await adminReq('/api/admin/edit', 'PUT', { article: { ...good, body: 'x'.repeat(300_000) } }), env, {});
     expect(res.status).toBe(413);
   });
 
   it('import rejects the batch if any post is invalid', async () => {
-    const env = kvEnv();
+    const env = dbEnv();
     const res = await handleImport(await adminReq('/api/admin/import', 'POST', { posts: [{ ...good, body: 'x'.repeat(300) }, { id: 'bad id!', title: 't', published: 1 }] }), env, {});
     expect(res.status).toBe(400);
     expect((await res.json()).message).toMatch(/posts\[1\]/);
-    expect(env.KV.put).not.toHaveBeenCalled();
+    expect(await countPosts(env)).toBe(0);
   });
 });

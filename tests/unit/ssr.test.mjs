@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { handleArticleSSR } from '../../src/handlers/article-ssr.js';
 import { handleCategorySSR } from '../../src/handlers/category-ssr.js';
 import { readFileSync } from 'node:fs';
+import { makeD1, seed } from './helpers/d1.mjs';
 
 const ARTICLE_TPL  = readFileSync(new URL('../../public/article.html', import.meta.url), 'utf8');
 const CATEGORY_TPL = readFileSync(new URL('../../public/category.html', import.meta.url), 'utf8');
@@ -17,16 +18,11 @@ function assets(tpl) {
 
 const POST = { id: 'fb_1', title: 'Titulli <b>', standfirst: 'Hyrja', body: 'Teksti', photo: '/img/m/abc.jpg', category: 'Sport', published: Date.now() };
 
-function kvWith(posts) {
-  return {
-    get: vi.fn(async () => posts),
-    getWithMetadata: vi.fn(async () => ({ value: posts, metadata: { v: 1 } })),
-  };
-}
+const dbWith = (posts) => seed(makeD1(), posts);
 
 describe('EXTRA-2: SSR ignores the visitor\'s conditional headers', () => {
   it('article SSR still renders the full page when the browser sends If-None-Match', async () => {
-    const env = { ASSETS: assets(ARTICLE_TPL), KV: kvWith([POST]) };
+    const env = { ASSETS: assets(ARTICLE_TPL), DB: dbWith([POST]) };
     const res = await handleArticleSSR(new Request('https://shekulli.info/article?id=fb_1', { headers: { 'If-None-Match': '"abc"' } }), env, {});
     expect(res.status).toBe(200);
     const html = await res.text();
@@ -55,7 +51,7 @@ describe('L7: absolute og:image / twitter:image', () => {
     expect(absoluteImageUrl('http://insecure.example/x.jpg')).toBe('https://shekulli.info/assets/logo.png');
   });
   it('SSR output contains the absolute image URL in og:image and twitter:image', async () => {
-    const env = { ASSETS: assets(ARTICLE_TPL), KV: kvWith([POST]) };
+    const env = { ASSETS: assets(ARTICLE_TPL), DB: dbWith([POST]) };
     const html = await (await handleArticleSSR(new Request('https://shekulli.info/article?id=fb_1'), env, {})).text();
     expect(html).toContain('id="og-image" content="https://shekulli.info/img/m/abc.jpg"');
     expect(html).toContain('id="tw-image" content="https://shekulli.info/img/m/abc.jpg"');

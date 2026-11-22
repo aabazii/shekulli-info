@@ -401,6 +401,32 @@
     <!-- Sidebar -->
     <div style="display:flex;flex-direction:column;gap:24px;">
 
+      <!-- Breaking news banner -->
+      <div class="panel">
+        <p class="panel__title">Lajm i fundit (banner)</p>
+        <p id="b-status" style="font-size:12px;font-weight:700;margin:0 0 12px;color:var(--ink-3);">Joaktiv</p>
+        <div class="field">
+          <label for="b-text">Teksti (deri në 200 shkronja)</label>
+          <input type="text" id="b-text" maxlength="200" placeholder="p.sh. Tërmet në Shqipëri — ndiqni lajmet e fundit">
+        </div>
+        <div class="field">
+          <label for="b-url">Lidhja (opsionale)</label>
+          <input type="text" id="b-url" placeholder="/article?id=… ose https://…">
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn--primary btn--sm" id="b-publish">Shfaq bannerin</button>
+          <button type="button" class="btn btn--ghost btn--sm" id="b-clear">Fshih</button>
+        </div>
+      </div>
+
+      <!-- Archive -->
+      <div class="panel">
+        <p class="panel__title">Arkivi</p>
+        <p id="archive-status" style="font-size:13px;color:var(--ink-2);margin:0 0 12px;">…</p>
+        <button type="button" class="btn btn--ghost btn--full" id="btn-backfill">📚 Importo arkivin nga Facebook</button>
+        <p style="font-size:12px;color:var(--ink-3);margin:8px 0 0;">Shton postimet e vjetra të faqes në arkiv (25 në çdo hap). Postimet e fshira nuk kthehen.</p>
+      </div>
+
       <!-- Photo -->
       <div class="panel">
         <p class="panel__title">Foto kryesore</p>
@@ -436,6 +462,7 @@
         <p class="panel__title" style="margin-bottom:12px;">Artikujt e publikuar (<span id="count">0</span>)</p>
         <div id="cat-filters" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--rule);"></div>
         <div class="article-list" id="article-list"></div>
+        <button type="button" class="btn btn--ghost btn--full" id="btn-list-more" hidden style="margin-top:12px;">Shfaq më shumë</button>
       </div>
 
     </div>

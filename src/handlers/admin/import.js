@@ -3,7 +3,7 @@ import { purgePostCaches } from '../../lib/cache.js';
 import { guessCategory } from '../../lib/category.js';
 import { readJson } from '../../lib/body.js';
 import { normaliseArticle } from '../../lib/validate.js';
-import { updatePosts, readDeletedIds, finalise } from '../../lib/posts.js';
+import { getPostsByIds, readDeletedIds, savePosts, countPosts } from '../../lib/posts.js';
 
 const MAX_BODY  = 5 * 1024 * 1024;
 const MAX_POSTS = 500;
@@ -58,36 +58,32 @@ export async function handleImport(request, env, ctx) {
       const hasMedia = !!(p.photo || p.hasVideo);
       return (hasMedia && bodyLen >= 60) || bodyLen >= 200;
     });
-    const blocklist = await readDeletedIds(env);
+    const ids = quality.map(p => p.id);
+    const [blocklist, existing] = await Promise.all([readDeletedIds(env, ids), getPostsByIds(env, ids)]);
 
     let addedCount = 0, updatedCount = 0;
-    const { changed, posts: merged } = await updatePosts(env, existing => {
-      addedCount = 0; updatedCount = 0;
-      const existingMap = new Map(existing.map(p => [String(p.id), p]));
-      for (const p of quality) {
-        if (blocklist.has(p.id)) continue;
-        const prev = existingMap.get(p.id);
-        if (!prev) { existingMap.set(p.id, p); addedCount++; }
-        else {
-          const hadSeeMore = /see\s*more|shiko\s*më\s*shumë/i.test(prev.title + ' ' + prev.standfirst);
-          if ((p.body || '').length > (prev.body || '').length + 20 || hadSeeMore) {
-            existingMap.set(p.id, { ...prev, ...p });
-            updatedCount++;
-          }
-        }
+    const toSave = [];
+    for (const p of quality) {
+      if (blocklist.has(p.id)) continue;
+      const prev = existing.get(p.id);
+      if (!prev) { toSave.push(p); addedCount++; continue; }
+      const hadSeeMore = /see\s*more|shiko\s*më\s*shumë/i.test(prev.title + ' ' + prev.standfirst);
+      if (!prev.editedAt && ((p.body || '').length > (prev.body || '').length + 20 || hadSeeMore)) {
+        toSave.push({ ...prev, ...p });
+        updatedCount++;
       }
-      if (addedCount === 0 && updatedCount === 0) return null;
-      return finalise([...existingMap.values()], blocklist);
-    });
+    }
 
-    if (!changed) return adminJson({ ok: true, message: 'No new posts (all duplicates)' });
-    purgePostCaches(request, ctx);
+    if (!toSave.length) return adminJson({ ok: true, message: 'No new posts (all duplicates)' });
+    await savePosts(env, toSave);
+    purgePostCaches(request, ctx, toSave.map(p => p.id));
+    const total = await countPosts(env);
 
     const parts = [
       addedCount   > 0 ? `${addedCount} new` : '',
       updatedCount > 0 ? `${updatedCount} updated` : '',
     ].filter(Boolean).join(', ');
-    return adminJson({ ok: true, message: `✅ ${parts} (${merged.length} total)` });
+    return adminJson({ ok: true, message: `✅ ${parts} (${total} total)` });
   } catch (e) {
     console.error('Import error:', e);
     return adminJson({ ok: false, message: 'Internal server error' }, 500);

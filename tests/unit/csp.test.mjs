@@ -32,3 +32,17 @@ describe('M1: CSP without inline script', () => {
     }
   });
 });
+
+describe('M7: Facebook SDK is opt-in', () => {
+  it('no page loads connect.facebook.net from its HTML', () => {
+    for (const page of pages) {
+      expect(readFileSync(new URL(page, PUBLIC), 'utf8'), page).not.toContain('connect.facebook.net');
+    }
+  });
+  it('article-page.js only injects the SDK from the click handler, with a current version', () => {
+    const src = readFileSync(new URL('js/article-page.js', PUBLIC), 'utf8');
+    expect(src).toMatch(/addEventListener\('click', \(\) => playFacebookVideo/);
+    expect(src).toMatch(/sdk\.js#xfbml=1&version=v2[4-9]\.0/);
+    expect(src).not.toMatch(/version=v1\d\.0/);
+  });
+});

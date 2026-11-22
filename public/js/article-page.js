@@ -17,6 +17,37 @@ function renderRelated() {
     .forEach(a => relatedEl.appendChild(buildCard(a, 'sm')));
 }
 
+/* M7: inject the Facebook SDK on demand (never on page load) */
+const FB_SDK_SRC = 'https://connect.facebook.net/sq_AL/sdk.js#xfbml=1&version=v26.0';
+function playFacebookVideo(slot, href) {
+  if (!slot || !href) return;
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'margin:24px 0;display:flex;justify-content:center;';
+  const video = document.createElement('div');
+  video.className = 'fb-video';
+  video.dataset.href = href;
+  video.dataset.width = '600';
+  video.dataset.showText = 'false';
+  video.dataset.autoplay = 'true';
+  wrap.appendChild(video);
+  slot.replaceWith(wrap);
+
+  if (window.FB && window.FB.XFBML) { window.FB.XFBML.parse(wrap); return; }
+  if (!document.getElementById('fb-root')) {
+    const root = document.createElement('div');
+    root.id = 'fb-root';
+    document.body.prepend(root);
+  }
+  if (!document.getElementById('facebook-jssdk')) {
+    const s = document.createElement('script');
+    s.id = 'facebook-jssdk';
+    s.async = true;
+    s.crossOrigin = 'anonymous';
+    s.src = FB_SDK_SRC; // xfbml=1 parses the .fb-video above once loaded
+    document.body.appendChild(s);
+  }
+}
+
 function renderArticle(article) {
   current = article;
   try {
@@ -77,20 +108,18 @@ function renderArticle(article) {
       })
       .join('\n');
 
+    const videoHref = article.hasVideo ? safeUrl(article.videoUrl || article.postUrl) : '';
     container.innerHTML = `
 <span class="kicker kicker--ink">${escHtml(article.kicker || String(article.category || '').toUpperCase())}</span>
 <h1 class="h-display article__headline">${escHtml(article.title)}</h1>
 <p class="standfirst">${escHtml(article.standfirst)}</p>
 <div class="meta" style="margin-bottom:20px;color:var(--ink-3);">${formatDate(article.published)} · ${timeAgo(article.published)}</div>
 
-${article.hasVideo ? `
-<div style="margin:24px 0;display:flex;justify-content:center;">
-  <div class="fb-video"
-    data-href="${escHtml(safeUrl(article.videoUrl || article.postUrl))}"
-    data-width="600"
-    data-show-text="false"
-    data-autoplay="false">
-  </div>
+${videoHref ? `
+<div class="fb-video-consent" data-video-slot style="margin:24px 0;padding:32px 24px;text-align:center;border:1px solid var(--rule);background:var(--paper-3);font-family:var(--font-sans);">
+  <p style="margin:0 0 16px;font-size:14px;color:var(--ink-2);">Kjo video ndodhet në Facebook. Kur e luani, Facebook ngarkon kodin e vet dhe mund të vendosë cookies.</p>
+  <button type="button" data-action="load-video" style="display:inline-flex;align-items:center;gap:8px;padding:10px 20px;background:#1877F2;color:#fff;border:none;border-radius:6px;font-family:var(--font-sans);font-size:14px;font-weight:600;cursor:pointer;">▶ Shiko videon në Facebook</button>
+  <p style="margin:12px 0 0;font-size:12px;"><a href="${escHtml(videoHref)}" target="_blank" rel="noopener noreferrer" style="color:var(--ink-3);">ose hape në facebook.com</a></p>
 </div>` : cssUrl(article.photo) ? `
 <div class="article__photo" style="background-image:url('${escHtml(cssUrl(article.photo))}')">
   <span class="photo-placeholder">FOTO</span>
@@ -120,11 +149,9 @@ ${article.hasVideo ? `
       else navigator.clipboard.writeText(location.href).then(() => showToast('✓ Lidhja u kopjua!'));
     });
 
-    /* Tell FB SDK to parse the newly-injected fb-video element */
-    if (article.hasVideo) {
-      if (window.FB) FB.XFBML.parse(container);
-      else window.fbAsyncInit = (function(orig){ return function(){ if(orig) orig(); FB.XFBML.parse(container); }; })(window.fbAsyncInit);
-    }
+    /* M7: Facebook's SDK loads only after the reader asks for the video */
+    const loadBtn = container.querySelector('[data-action="load-video"]');
+    if (loadBtn) loadBtn.addEventListener('click', () => playFacebookVideo(container.querySelector('[data-video-slot]'), videoHref));
 
   } catch (e) { console.error('Shekulli render error:', e); }
   renderRelated();

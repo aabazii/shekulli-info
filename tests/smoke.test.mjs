@@ -11,6 +11,11 @@ import { describe, it, expect, beforeAll } from 'vitest';
 
 const BASE = process.env.SITE_URL?.replace(/\/$/, '') || 'https://shekulli.info';
 
+// Unauthenticated admin calls must be refused. 401 normally; 429 is also fine if the
+// client is rate-limited (L4) — requests without credentials are not counted, but CI
+// runners share IPs with other jobs.
+const AUTH_REJECTED = [401, 429];
+
 // Give the freshly-deployed worker time to warm up
 beforeAll(() => new Promise(r => setTimeout(r, 2000)));
 
@@ -107,7 +112,7 @@ describe('GET /api/views', () => {
 describe('Admin endpoints — auth gate', () => {
   it('DELETE /api/admin/delete requires auth', async () => {
     const res = await fetch(`${BASE}/api/admin/delete?id=fake`, { method: 'DELETE' });
-    expect(res.status).toBe(401);
+    expect(AUTH_REJECTED).toContain(res.status);
   });
 
   it('PUT /api/admin/edit requires auth', async () => {
@@ -116,12 +121,12 @@ describe('Admin endpoints — auth gate', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ article: { id: 'fake' } }),
     });
-    expect(res.status).toBe(401);
+    expect(AUTH_REJECTED).toContain(res.status);
   });
 
   it('POST /api/admin/upload requires auth', async () => {
     const res = await fetch(`${BASE}/api/admin/upload`, { method: 'POST' });
-    expect(res.status).toBe(401);
+    expect(AUTH_REJECTED).toContain(res.status);
   });
 
   it('POST /api/admin/import requires auth', async () => {
@@ -130,12 +135,12 @@ describe('Admin endpoints — auth gate', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ posts: [] }),
     });
-    expect(res.status).toBe(401);
+    expect(AUTH_REJECTED).toContain(res.status);
   });
 
   it('POST /api/scrape requires auth', async () => {
     const res = await fetch(`${BASE}/api/scrape`, { method: 'POST' });
-    expect(res.status).toBe(401);
+    expect(AUTH_REJECTED).toContain(res.status);
   });
 
   it('admin endpoints restrict CORS to shekulli.info', async () => {
@@ -164,3 +169,48 @@ describe('Static pages', () => {
     expect(res.status).toBe(200);
   });
 });
+
+// ── Hardening checks (C1, M2, L9, L11) ───────────────────────────────────────
+
+describe('Transport and exposure', () => {
+  const host = new URL(BASE).host;
+
+  it('plain HTTP redirects to HTTPS (C1)', async () => {
+    const res = await fetch(`http://${host}/login`, { redirect: 'manual' });
+    expect([301, 308]).toContain(res.status);
+    expect(res.headers.get('location')).toBe(`https://${host}/login`);
+  });
+
+  it('www redirects to the apex (L9)', async (ctx) => {
+    if (host !== 'shekulli.info') ctx.skip();
+    let res;
+    try {
+      res = await fetch('https://www.shekulli.info/privacy', { redirect: 'manual' });
+    } catch {
+      ctx.skip(); // no DNS record for www yet — see README owner actions
+    }
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe('https://shekulli.info/privacy');
+  });
+
+  for (const path of ['/README.md', '/package.json', '/wrangler.toml', '/src/worker.js', '/SECURITY_FIX_PROMPT.md']) {
+    it(`${path} is not served (M2)`, async () => {
+      const res = await fetch(`${BASE}${path}`, { redirect: 'manual' });
+      expect(res.status).toBe(404);
+    });
+  }
+
+  it('security.txt is published (L11)', async () => {
+    const res = await fetch(`${BASE}/.well-known/security.txt`);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toMatch(/^Contact:/m);
+  });
+
+  it("CSP has no 'unsafe-inline' for scripts (M1)", async () => {
+    const res = await fetch(BASE);
+    const csp = res.headers.get('content-security-policy') || '';
+    const scriptSrc = csp.split(';').find(d => d.trim().startsWith('script-src')) || '';
+    expect(scriptSrc).not.toContain('unsafe-inline');
+  });
+});
+

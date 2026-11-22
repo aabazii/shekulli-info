@@ -19,6 +19,8 @@ test.describe('Login page', () => {
     await expect(page.locator('button[type=submit]')).toBeVisible();
   });
 
+  // L4: a wrong password is answered with 401, or 429 once the per-client limit is hit —
+  // the page must show the error either way.
   test('entering wrong password shows #error with class "show"', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type=password]').fill('wrong-password-1234');

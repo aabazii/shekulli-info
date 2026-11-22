@@ -148,7 +148,7 @@ async function publish() {
     const data = await res.json();
     if (!data.ok) throw new Error(data.message);
 
-    db().saveArticle(article); // update local cache too
+    db().saveArticle(data.article || article); // update local cache with the server's cleaned copy
     toast('✓ Artikulli u ruajt!');
     clearForm();
     renderList();

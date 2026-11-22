@@ -2,6 +2,7 @@ import { kvGet, kvSet } from '../lib/kv.js';
 import { adminJson, cors, requireAdmin } from '../lib/response.js';
 import { mirrorImage } from '../lib/r2.js';
 import { guessCategory } from '../lib/category.js';
+import { normaliseArticle } from '../lib/validate.js';
 
 const GRAPH_VER = 'v21.0';
 const FB_PAGE_ID = 'shekulliinfo';
@@ -170,11 +171,12 @@ export async function runScrape(env, { headerToken = null } = {}) {
         published: new Date(p.created_time).getTime(), photo: p.full_picture || '' });
     }
 
-    const posts = raw.map(({ p, cat, title, body, standfirst, hasVideo, videoUrl, published, photo }) => ({
-      id: `fb_${p.id}`, fb_post_id: p.id, category: cat, kicker: cat.toUpperCase(),
+    // M4: third-party data is normalised before it is stored; invalid posts are skipped
+    const posts = raw.map(({ p, cat, title, body, standfirst, hasVideo, videoUrl, published, photo }) => normaliseArticle({
+      id: `fb_${p.id}`, fb_post_id: String(p.id), category: cat, kicker: cat.toUpperCase(),
       title, standfirst, body, photo, hasVideo, videoUrl: videoUrl || '',
       postUrl: p.permalink_url || '', author: 'Shekulli.info', published,
-    }));
+    }, { truncate: true })).filter(r => r.errors.length === 0).map(r => r.article);
 
     if (posts.length === 0) return json({ ok: true, message: 'No processable posts found' });
 

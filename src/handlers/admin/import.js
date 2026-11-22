@@ -2,6 +2,11 @@ import { kvGet, kvSet } from '../../lib/kv.js';
 import { adminJson, cors, requireAdmin } from '../../lib/response.js';
 import { purgePostCaches } from '../../lib/cache.js';
 import { guessCategory } from '../../lib/category.js';
+import { readJson } from '../../lib/body.js';
+import { normaliseArticle } from '../../lib/validate.js';
+
+const MAX_BODY  = 5 * 1024 * 1024;
+const MAX_POSTS = 500;
 
 function clean(text) {
   return (text || '')
@@ -16,29 +21,38 @@ export async function handleImport(request, env, ctx) {
   const denied = await requireAdmin(request, env);
   if (denied) return denied;
 
-  try {
-    const { posts } = await request.json();
-    if (!Array.isArray(posts)) return adminJson({ ok: false, message: 'posts must be an array' }, 400);
+  const { data, error, status } = await readJson(request, MAX_BODY);
+  if (error) return adminJson({ ok: false, message: error }, status);
+  const posts = data?.posts;
+  if (!Array.isArray(posts)) return adminJson({ ok: false, message: 'posts must be an array' }, 400);
+  if (posts.length > MAX_POSTS) return adminJson({ ok: false, message: `At most ${MAX_POSTS} posts per import` }, 400);
 
-    const validated = posts.map(p => {
-      const text = p.text || p.title || '';
-      const cat  = p.category || guessCategory(text);
-      return {
-        id:         String(p.id),
-        fb_post_id: String(p.id),
-        category:   cat,
-        kicker:     cat.toUpperCase(),
-        title:      clean(p.title || text.slice(0, 140)),
-        standfirst: clean(p.standfirst || (p.body || text).slice(0, 300)),
-        body:       clean(p.body || text),
-        photo:      p.photo || p.image || '',
-        hasVideo:   p.hasVideo || false,
-        postUrl:    p.postUrl || '',
-        author:     p.author || 'Shekulli.info',
-        published:  p.published || Date.now(),
-      };
+  // M4: map the legacy import shape, then validate every post; reject the batch on any error
+  const validated = [];
+  for (let i = 0; i < posts.length; i++) {
+    const p = posts[i];
+    if (!p || typeof p !== 'object') return adminJson({ ok: false, message: `posts[${i}]: must be an object` }, 400);
+    const text = typeof (p.text || p.title) === 'string' ? (p.text || p.title) : '';
+    const cat  = p.category || guessCategory(text);
+    const { article, errors } = normaliseArticle({
+      id:         p.id,
+      fb_post_id: String(p.id),
+      category:   cat,
+      kicker:     String(cat).toUpperCase(),
+      title:      clean(p.title || text.slice(0, 140)),
+      standfirst: clean(p.standfirst || String(p.body || text).slice(0, 300)),
+      body:       clean(p.body || text),
+      photo:      p.photo || p.image || '',
+      hasVideo:   p.hasVideo === true,
+      postUrl:    p.postUrl || '',
+      author:     p.author || 'Shekulli.info',
+      published:  p.published || Date.now(),
     });
+    if (errors.length) return adminJson({ ok: false, message: `posts[${i}]: ${errors.join('; ')}` }, 400);
+    validated.push(article);
+  }
 
+  try {
     const existing  = await kvGet(env, 'posts') || [];
     const blocklist = new Set(await kvGet(env, 'deleted_ids') || []);
     const existingMap = new Map(existing.map(p => [String(p.id), p]));

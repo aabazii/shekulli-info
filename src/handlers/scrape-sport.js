@@ -1,6 +1,7 @@
 import { kvGet, kvSet } from '../lib/kv.js';
 import { adminJson, cors, requireAdmin } from '../lib/response.js';
 import { mirrorImage } from '../lib/r2.js';
+import { normaliseArticle } from '../lib/validate.js';
 
 const RSS_FEED = 'https://www.gazetaexpress.com/category/sport/feed/';
 
@@ -71,7 +72,7 @@ export async function runScrapeSport(env) {
       const body    = bodyRaw.replace(/\s*The post .+appeared first on .+$/s, '').trim();
       const published = pubDate ? new Date(pubDate).getTime() : Date.now();
       if (isNaN(published)) continue;
-      const slug = (link.split('/').filter(Boolean).pop() || `item-${published}`).slice(0, 80);
+      const slug = (link.split('/').filter(Boolean).pop() || `item-${published}`).replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 80);
       raw.push({ id: `rss_sport_${slug}`, title, body, standfirst: body.slice(0, 300), photo, link, published });
     }
 
@@ -81,11 +82,12 @@ export async function runScrapeSport(env) {
       if (item.photo) item.photo = await mirrorImage(item.photo, item.id, env);
     }));
 
-    const posts = raw.map(item => ({
+    // M4: third-party data is normalised before it is stored; invalid items are skipped
+    const posts = raw.map(item => normaliseArticle({
       id: item.id, category: 'Sport', kicker: 'SPORT', title: item.title,
       standfirst: item.standfirst, body: item.body, photo: item.photo,
       hasVideo: false, postUrl: item.link, author: 'Gazeta Express', published: item.published,
-    }));
+    }, { truncate: true })).filter(r => r.errors.length === 0).map(r => r.article);
 
     const existing    = await kvGet(env, 'posts') || [];
     const blocklist   = new Set(await kvGet(env, 'deleted_ids') || []);

@@ -14,6 +14,7 @@ import { handleImport }     from './handlers/admin/import.js';
 import { handleVerify }     from './handlers/admin/verify.js';
 import { handleLogout }     from './handlers/admin/logout.js';
 import { handleFixtures }   from './handlers/fixtures.js';
+import { handleSecurityTxt } from './handlers/security-txt.js';
 import { redirectToHttps, redirectToApex } from './lib/http.js';
 import { dailyBackup, BACKUP_PREFIX } from './lib/backup.js';
 
@@ -87,6 +88,8 @@ const ROUTES = {
   '/api/admin/verify':   handleVerify,
   '/api/admin/logout':   handleLogout,
   '/api/fixtures':       handleFixtures,
+  '/.well-known/security.txt': handleSecurityTxt,
+  '/security.txt':       handleSecurityTxt,
 };
 
 export default {

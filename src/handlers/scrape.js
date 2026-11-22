@@ -146,6 +146,10 @@ export async function runScrape(env, { headerToken = null } = {}) {
       const hasAttachment = (p.attachments?.data || []).length > 0 || !!p.full_picture;
       if (!hasMessage && !hasAttachment) continue;
 
+      // A single malformed timestamp used to throw (toISOString on an invalid Date) and abort the whole run
+      const published = new Date(p.created_time).getTime();
+      if (!Number.isFinite(published)) continue;
+
       const rawText = (p.message || '').trim();
       const cat      = guessCategory(rawText || (p.attachments?.data?.[0]?.type || ''));
       const fullText = clean(rawText || '');
@@ -156,7 +160,7 @@ export async function runScrape(env, { headerToken = null } = {}) {
       if (!title && hasAttachment) {
         const att = p.attachments?.data?.[0];
         const attType = att?.type || (p.full_picture ? 'photo' : 'post');
-        const datePart = new Date(p.created_time).toISOString().slice(0, 10);
+        const datePart = new Date(published).toISOString().slice(0, 10);
         title = `${attType.charAt(0).toUpperCase() + attType.slice(1)} — ${datePart}`;
       }
       if (!title) continue;
@@ -168,7 +172,7 @@ export async function runScrape(env, { headerToken = null } = {}) {
         if (/video/i.test(att.type || '')) { hasVideo = true; videoUrl = att.url || ''; break; }
       }
       raw.push({ p, cat, title, body, standfirst, hasVideo, videoUrl,
-        published: new Date(p.created_time).getTime(), photo: p.full_picture || '' });
+        published, photo: p.full_picture || '' });
     }
 
     // M4: third-party data is normalised before it is stored; invalid posts are skipped

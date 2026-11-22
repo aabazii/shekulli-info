@@ -174,3 +174,22 @@ describe('M3: the cron scrape respects editors', () => {
     expect(byId.fb_3.title).toBe('Brand new post');
   });
 });
+
+describe('EXTRA-5: one bad Facebook timestamp does not abort the scrape', () => {
+  it('skips the malformed post and stores the rest', async () => {
+    const kv = memKV({ posts: [] });
+    kv.data.set('fb_permanent_token', { value: 'test-token', metadata: null });
+    const env = { KV: kv, BUCKET: memR2() };
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url) => String(url).includes('/posts?')
+      ? new Response(JSON.stringify({ data: [
+          { id: '9', full_picture: '', attachments: { data: [{ type: 'photo' }] }, created_time: 'not-a-date' },
+          { id: '10', message: 'Good post\nbody', created_time: new Date().toISOString() },
+        ] }))
+      : new Response('{}'));
+    try {
+      expect((await runScrape(env)).ok).toBe(true);
+    } finally { globalThis.fetch = realFetch; }
+    expect((await readPosts(env)).posts.map(p => p.id)).toEqual(['fb_10']);
+  });
+});

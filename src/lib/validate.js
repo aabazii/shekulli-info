@@ -102,6 +102,8 @@ export function normaliseArticle(raw, { truncate = false } = {}) {
     published:  Number.isFinite(published) ? Math.round(published) : 0,
   };
   if (fbId) article.fb_post_id = fbId;
+  // Set when an editor saved the post; scrapers then leave its text alone
+  if (Number.isFinite(raw.editedAt) && raw.editedAt > 0) article.editedAt = Math.round(raw.editedAt);
 
   return { article, errors };
 }

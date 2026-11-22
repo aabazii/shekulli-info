@@ -1,9 +1,9 @@
-import { kvGet, kvSet } from '../../lib/kv.js';
 import { adminJson, cors, requireAdmin } from '../../lib/response.js';
 import { purgePostCaches } from '../../lib/cache.js';
 import { guessCategory } from '../../lib/category.js';
 import { readJson } from '../../lib/body.js';
 import { normaliseArticle } from '../../lib/validate.js';
+import { updatePosts, readDeletedIds, finalise } from '../../lib/posts.js';
 
 const MAX_BODY  = 5 * 1024 * 1024;
 const MAX_POSTS = 500;
@@ -53,41 +53,34 @@ export async function handleImport(request, env, ctx) {
   }
 
   try {
-    const existing  = await kvGet(env, 'posts') || [];
-    const blocklist = new Set(await kvGet(env, 'deleted_ids') || []);
-    const existingMap = new Map(existing.map(p => [String(p.id), p]));
-
     const quality = validated.filter(p => {
       const bodyLen  = (p.body || '').length;
       const hasMedia = !!(p.photo || p.hasVideo);
       return (hasMedia && bodyLen >= 60) || bodyLen >= 200;
     });
+    const blocklist = await readDeletedIds(env);
 
     let addedCount = 0, updatedCount = 0;
-    const toAdd = [];
-
-    for (const p of quality) {
-      if (blocklist.has(p.id)) continue;
-      const prev = existingMap.get(p.id);
-      if (!prev) { toAdd.push(p); addedCount++; }
-      else {
-        const hadSeeMore = /see\s*more|shiko\s*më\s*shumë/i.test(prev.title + ' ' + prev.standfirst);
-        if ((p.body || '').length > (prev.body || '').length + 20 || hadSeeMore) {
-          existingMap.set(p.id, { ...prev, ...p });
-          updatedCount++;
+    const { changed, posts: merged } = await updatePosts(env, existing => {
+      addedCount = 0; updatedCount = 0;
+      const existingMap = new Map(existing.map(p => [String(p.id), p]));
+      for (const p of quality) {
+        if (blocklist.has(p.id)) continue;
+        const prev = existingMap.get(p.id);
+        if (!prev) { existingMap.set(p.id, p); addedCount++; }
+        else {
+          const hadSeeMore = /see\s*more|shiko\s*më\s*shumë/i.test(prev.title + ' ' + prev.standfirst);
+          if ((p.body || '').length > (prev.body || '').length + 20 || hadSeeMore) {
+            existingMap.set(p.id, { ...prev, ...p });
+            updatedCount++;
+          }
         }
       }
-    }
+      if (addedCount === 0 && updatedCount === 0) return null;
+      return finalise([...existingMap.values()], blocklist);
+    });
 
-    if (addedCount === 0 && updatedCount === 0) {
-      return adminJson({ ok: true, message: 'No new posts (all duplicates)' });
-    }
-
-    const merged = [...toAdd, ...Array.from(existingMap.values())]
-      .sort((a, b) => b.published - a.published)
-      .slice(0, 500);
-
-    await kvSet(env, 'posts', merged);
+    if (!changed) return adminJson({ ok: true, message: 'No new posts (all duplicates)' });
     purgePostCaches(request, ctx);
 
     const parts = [

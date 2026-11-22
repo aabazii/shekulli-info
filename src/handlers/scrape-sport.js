@@ -1,4 +1,4 @@
-import { kvGet, kvSet } from '../lib/kv.js';
+import { readPosts, updatePosts, readDeletedIds, finalise } from '../lib/posts.js';
 import { adminJson, cors, requireAdmin } from '../lib/response.js';
 import { mirrorImage } from '../lib/r2.js';
 import { normaliseArticle } from '../lib/validate.js';
@@ -78,8 +78,15 @@ export async function runScrapeSport(env) {
 
     if (raw.length === 0) return json({ ok: true, message: 'No processable items' });
 
+    const blocklist = await readDeletedIds(env);
+    const { posts: snapshot } = await readPosts(env);
+    const known = new Set(snapshot.map(p => String(p.id)));
+
+    // L1: only mirror images for items we don't already have (used to re-download every feed image every run)
     await Promise.all(raw.map(async item => {
-      if (item.photo) item.photo = await mirrorImage(item.photo, item.id, env);
+      if (item.photo && !known.has(item.id) && !blocklist.has(item.id)) {
+        item.photo = await mirrorImage(item.photo, item.id, env);
+      }
     }));
 
     // M4: third-party data is normalised before it is stored; invalid items are skipped
@@ -89,33 +96,25 @@ export async function runScrapeSport(env) {
       hasVideo: false, postUrl: item.link, author: 'Gazeta Express', published: item.published,
     }, { truncate: true })).filter(r => r.errors.length === 0).map(r => r.article);
 
-    const existing    = await kvGet(env, 'posts') || [];
-    const blocklist   = new Set(await kvGet(env, 'deleted_ids') || []);
-    const existingMap = new Map(existing.map(p => [String(p.id), p]));
-
+    // M3: merge into the current posts with a versioned write
     let added = 0, updated = 0;
-    const toAdd = [];
-
-    for (const p of posts) {
-      if (blocklist.has(p.id)) continue;
-      const prev = existingMap.get(p.id);
-      if (!prev) { toAdd.push(p); added++; }
-      else {
-        const photoNeedsMirror = prev.photo && (prev.photo.includes('vercel-storage.com') || prev.photo.includes('blob.vercel'));
+    const { changed, posts: merged } = await updatePosts(env, existing => {
+      added = 0; updated = 0;
+      const existingMap = new Map(existing.map(p => [String(p.id), p]));
+      for (const p of posts) {
+        if (blocklist.has(p.id)) continue;
+        const prev = existingMap.get(p.id);
+        if (!prev) { existingMap.set(p.id, p); added++; continue; }
         const bodyGrew = (p.body || '').length > (prev.body || '').length + 20;
-        if (bodyGrew || photoNeedsMirror) { existingMap.set(p.id, { ...prev, ...p }); updated++; }
+        if (bodyGrew && !prev.editedAt) { existingMap.set(p.id, { ...prev, ...p, photo: prev.photo || p.photo }); updated++; }
       }
-    }
+      if (added === 0 && updated === 0) return null;
+      return finalise([...existingMap.values()], blocklist);
+    });
 
-    if (added === 0 && updated === 0) {
+    if (!changed) {
       return json({ ok: true, message: `No new sport posts (${posts.length} checked)` });
     }
-
-    const merged = [...toAdd, ...Array.from(existingMap.values())]
-      .sort((a, b) => b.published - a.published)
-      .slice(0, 500);
-
-    await kvSet(env, 'posts', merged);
 
     const parts = [];
     if (added)   parts.push(`${added} new`);

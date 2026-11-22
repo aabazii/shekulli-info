@@ -1,9 +1,9 @@
 name: Scrape Facebook Posts
 
+# Manual trigger only. The Worker cron (wrangler.toml) is the one scheduled scrape;
+# a second 5-minute schedule here raced it and overwrote edits (M3).
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '*/5 * * * *' # every 5 minutes
 
 permissions: {}
 

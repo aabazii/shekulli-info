@@ -38,5 +38,6 @@ namespace_id = "1002"
 simple = { limit = 120, period = 60 }
 
 [triggers]
-crons = ["*/5 * * * *"]
+# */5: Facebook scrape (the only scheduled scrape)   17 3: daily posts backup to R2
+crons = ["*/5 * * * *", "17 3 * * *"]
 

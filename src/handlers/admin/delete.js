@@ -1,6 +1,6 @@
-import { kvGet, kvSet } from '../../lib/kv.js';
 import { adminJson, cors, requireAdmin } from '../../lib/response.js';
 import { purgePostCaches } from '../../lib/cache.js';
+import { updatePosts, addDeletedId } from '../../lib/posts.js';
 
 export async function handleDelete(request, env, ctx) {
   if (request.method === 'OPTIONS') return cors();
@@ -12,17 +12,14 @@ export async function handleDelete(request, env, ctx) {
   if (!id) return adminJson({ ok: false, message: 'Missing ?id=' }, 400);
 
   try {
-    const posts    = await kvGet(env, 'posts') || [];
-    const filtered = posts.filter(p => String(p.id) !== String(id));
-    await kvSet(env, 'posts', filtered);
+    // Block it first, so a scrape running right now can't bring it back
+    await addDeletedId(env, id);
+    const { posts } = await updatePosts(env, posts => {
+      const filtered = posts.filter(p => String(p.id) !== String(id));
+      return filtered.length === posts.length ? null : filtered;
+    });
     purgePostCaches(request, ctx, [id]);
-
-    const blocklist = await kvGet(env, 'deleted_ids') || [];
-    if (!blocklist.includes(String(id))) {
-      blocklist.push(String(id));
-      await kvSet(env, 'deleted_ids', blocklist);
-    }
-    return adminJson({ ok: true, message: `Deleted post ${id}. ${filtered.length} posts remaining.` });
+    return adminJson({ ok: true, message: `Deleted post ${id}. ${posts.filter(p => String(p.id) !== String(id)).length} posts remaining.` });
   } catch (e) {
     console.error('Delete error:', e);
     return adminJson({ ok: false, message: 'Internal server error' }, 500);

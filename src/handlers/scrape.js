@@ -1,4 +1,4 @@
-import { kvGet, kvSet } from '../lib/kv.js';
+import { readPosts, updatePosts, readDeletedIds, finalise } from '../lib/posts.js';
 import { adminJson, cors, requireAdmin } from '../lib/response.js';
 import { mirrorImage } from '../lib/r2.js';
 import { guessCategory } from '../lib/category.js';
@@ -180,47 +180,59 @@ export async function runScrape(env, { headerToken = null } = {}) {
 
     if (posts.length === 0) return json({ ok: true, message: 'No processable posts found' });
 
-    const existing    = await kvGet(env, 'posts') || [];
-    const blocklist   = new Set(await kvGet(env, 'deleted_ids') || []);
-    const existingMap = new Map(existing.map(p => [String(p.id), p]));
+    const needsMirror = (photo) => !!photo && (photo.includes('fbcdn.net') || photo.includes('vercel-storage.com') || photo.includes('blob.vercel'));
+    const blocklist = await readDeletedIds(env);
 
-    let added = 0, updated = 0;
-    const toAdd = [];
-
+    // 1. Slow network work (image mirroring) against a snapshot, outside the write
+    const { posts: snapshot } = await readPosts(env);
+    const snapMap = new Map(snapshot.map(p => [String(p.id), p]));
+    const toMirror = new Map(); // source URL → published (used for the R2 key)
     for (const p of posts) {
       if (blocklist.has(p.id)) continue;
-      const prev = existingMap.get(p.id);
-      if (!prev) { toAdd.push(p); added++; }
-      else {
-        const hadSeeMore       = /see\s*more|shiko\s*më\s*shumë/i.test(prev.title + ' ' + prev.standfirst + ' ' + prev.body);
-        const photoNeedsMirror = prev.photo && (prev.photo.includes('fbcdn.net') || prev.photo.includes('vercel-storage.com') || prev.photo.includes('blob.vercel'));
-        if ((p.body || '').length > (prev.body || '').length + 20 || hadSeeMore || photoNeedsMirror) {
-          existingMap.set(p.id, { ...prev, ...p });
+      if (!snapMap.has(p.id) && p.photo) toMirror.set(p.photo, p.published);
+    }
+    for (const p of snapshot) if (needsMirror(p.photo)) toMirror.set(p.photo, p.published);
+    const mirrored = new Map();
+    await Promise.all([...toMirror].map(async ([src, published]) => {
+      mirrored.set(src, await mirrorImage(src, `fb-${published}`, env));
+    }));
+    const photoFor = (url) => mirrored.get(url) || url;
+
+    // 2. Merge into the *current* posts with a versioned write (M3)
+    let added = 0, updated = 0, toAdd = [];
+    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    const { changed, posts: merged } = await updatePosts(env, existing => {
+      added = 0; updated = 0; toAdd = [];
+      const existingMap = new Map(existing.map(p => [String(p.id), p]));
+      for (const p of posts) {
+        if (blocklist.has(p.id)) continue;
+        const prev = existingMap.get(p.id);
+        if (!prev) {
+          const fresh = { ...p, photo: photoFor(p.photo) };
+          existingMap.set(p.id, fresh); toAdd.push(fresh); added++;
+          continue;
+        }
+        const hadSeeMore = /see\s*more|shiko\s*më\s*shumë/i.test(prev.title + ' ' + prev.standfirst + ' ' + prev.body);
+        const textGrew   = (p.body || '').length > (prev.body || '').length + 20;
+        // Never overwrite an editor's changes with Facebook text
+        if (!prev.editedAt && (textGrew || hadSeeMore)) {
+          existingMap.set(p.id, { ...prev, ...p, photo: photoFor(prev.photo || p.photo) });
           updated++;
         }
       }
-    }
-
-    await Promise.all([
-      ...toAdd.map(async p => { if (p.photo) p.photo = await mirrorImage(p.photo, `fb-${p.published}`, env); }),
-      ...Array.from(existingMap.values()).map(async p => {
-        if (p.photo && (p.photo.includes('fbcdn.net') || p.photo.includes('vercel-storage.com') || p.photo.includes('blob.vercel'))) {
-          p.photo = await mirrorImage(p.photo, `fb-${p.published}`, env);
+      for (const [id, p] of existingMap) {
+        if (needsMirror(p.photo) && mirrored.has(p.photo) && mirrored.get(p.photo) !== p.photo) {
+          existingMap.set(id, { ...p, photo: mirrored.get(p.photo) });
+          updated++;
         }
-      }),
-    ]);
+      }
+      if (added === 0 && updated === 0) return null;
+      return finalise([...existingMap.values()].filter(p => (p.published || 0) >= cutoff), blocklist);
+    });
 
-    if (added === 0 && updated === 0) {
+    if (!changed) {
       return json({ ok: true, message: `No new posts (${posts.length} checked, all duplicates)` });
     }
-
-    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
-    const merged = [...toAdd, ...Array.from(existingMap.values())]
-      .filter(p => (p.published || 0) >= cutoff)
-      .sort((a, b) => b.published - a.published)
-      .slice(0, 500);
-
-    await kvSet(env, 'posts', merged);
 
     // Comment the shekulli.info article link on each newly-scraped Facebook post
     if (toAdd.length > 0 && token) {

@@ -60,3 +60,24 @@ npm run dev        # wrangler dev
 npm test           # unit tests
 npm run test:e2e   # Playwright against SITE_URL
 ```
+
+## Data and backups
+
+- All posts live in one KV value, `posts` (max 500), with a version number in its KV metadata.
+  Every writer (cron scrape, admin edit/delete/import/utils, sport scrape) goes through
+  `updatePosts()` in `src/lib/posts.js`, which re-checks the version before writing and retries
+  on conflict. Deleted IDs are kept in `deleted_ids` and are never re-added by a scrape, and posts
+  an editor has saved (`editedAt`) are never overwritten with Facebook text.
+- KV is eventually consistent between Cloudflare locations, so this greatly reduces but cannot
+  fully rule out lost updates between writers in different locations. The complete fix is to
+  move posts to D1 (one row per post) or serialise writes through a Durable Object.
+- **Backups:** the `17 3 * * *` cron copies `posts` to R2 as `backups/posts-YYYY-MM-DD.json`
+  and deletes backups older than 30 days. `POST /api/admin/utils?action=clear` requires
+  `&confirm=DELETE-ALL` and first writes `backups/pre-clear-<timestamp>.json`. Backups are never
+  served through `/img/`.
+- **Restore** a backup:
+
+  ```bash
+  npx wrangler r2 object get shekulli/backups/posts-YYYY-MM-DD.json --remote --file posts.json
+  npx wrangler kv key put posts --path posts.json --binding KV --remote
+  ```

@@ -15,6 +15,9 @@ import { handleVerify }     from './handlers/admin/verify.js';
 import { handleLogout }     from './handlers/admin/logout.js';
 import { handleFixtures }   from './handlers/fixtures.js';
 import { redirectToHttps, redirectToApex } from './lib/http.js';
+import { dailyBackup, BACKUP_PREFIX } from './lib/backup.js';
+
+export const BACKUP_CRON = '17 3 * * *';
 
 const ADMIN_ROUTES = new Set([
   '/api/admin/delete', '/api/admin/edit', '/api/admin/upload',
@@ -88,6 +91,12 @@ const ROUTES = {
 
 export default {
   async scheduled(controller, env, ctx) {
+    // M3: daily R2 backup of the posts blob (30 days kept)
+    if (controller.cron === BACKUP_CRON) {
+      const key = await dailyBackup(env);
+      console.log('Backup written:', key);
+      return;
+    }
     // Runs the scrape directly: the cron no longer needs (or sends) the admin password
     const result = await runScrape(env);
     if (!result.ok) console.error('Scheduled scrape failed:', result.message);
@@ -121,13 +130,13 @@ async function route(request, env, ctx) {
   if (pathname.startsWith('/img/')) {
     let key;
     try { key = decodeURIComponent(pathname.slice(5)); } catch { return new Response('Bad request', { status: 400 }); }
-    if (!key) return new Response('Not found', { status: 404 });
+    if (!key || key.startsWith(BACKUP_PREFIX)) return new Response('Not found', { status: 404 });
     try {
       const obj = await env.BUCKET.get(key);
       if (!obj) return new Response('Not found', { status: 404 });
-      const stored = obj.httpMetadata?.contentType || 'image/jpeg';
-      // Never serve anything but raster images from the bucket (no HTML/SVG from /img/)
-      const ct = /^image\/(jpeg|png|webp|gif)$/.test(stored) ? stored : 'application/octet-stream';
+      const ct = obj.httpMetadata?.contentType || 'image/jpeg';
+      // Never serve anything but raster images from the bucket (no HTML/SVG/JSON from /img/)
+      if (!/^image\/(jpeg|png|webp|gif)$/.test(ct)) return new Response('Not found', { status: 404 });
       return new Response(obj.body, {
         headers: { 'Content-Type': ct, 'Cache-Control': 'public, max-age=31536000, immutable' },
       });

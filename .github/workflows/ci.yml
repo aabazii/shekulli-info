@@ -52,8 +52,8 @@ jobs:
             echo "ERROR: possible secret committed (see matches above)"
             exit 1
           fi
-          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.example$'; then
-            echo "ERROR: .env file committed"
+          if git ls-files | grep -E '(^|/)(\.env|\.dev\.vars)($|\.)' | grep -v '\.example$'; then
+            echo "ERROR: .env / .dev.vars file committed"
             exit 1
           fi
           echo "✓ No committed secrets found"

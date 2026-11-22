@@ -1,0 +1,7 @@
+# Copy to .dev.vars for `npx wrangler dev` (never commit .dev.vars).
+# Generate real values with: openssl rand -base64 24  /  openssl rand -base64 48
+ADMIN_PASSWORD=
+SESSION_SECRET=
+# Optional locally:
+# FOOTBALL_API_KEY=
+# FB_PAGE_TOKEN=

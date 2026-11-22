@@ -4,6 +4,9 @@ node_modules/
 .env.*
 !.env.example
 !**/.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
 posts.json
 scraped_posts.json
 facebook-debug.*

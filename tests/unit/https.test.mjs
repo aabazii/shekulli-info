@@ -34,3 +34,18 @@ describe('C1: HTTP → HTTPS redirect', () => {
     expect(env.ASSETS.fetch).not.toHaveBeenCalled();
   });
 });
+
+import { redirectToApex } from '../../src/lib/http.js';
+
+describe('L9: www → apex redirect', () => {
+  it('redirects www (http or https) straight to the https apex', () => {
+    for (const u of ['https://www.shekulli.info/article?id=a1', 'http://www.shekulli.info/article?id=a1']) {
+      const res = redirectToApex(new Request(u));
+      expect(res.status).toBe(301);
+      expect(res.headers.get('Location')).toBe('https://shekulli.info/article?id=a1');
+    }
+  });
+  it('ignores the apex', () => {
+    expect(redirectToApex(new Request('https://shekulli.info/'))).toBeNull();
+  });
+});

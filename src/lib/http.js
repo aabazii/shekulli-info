@@ -18,3 +18,12 @@ export function redirectToHttps(request) {
   url.protocol = 'https:';
   return new Response(null, { status: 301, headers: { Location: url.toString() } });
 }
+
+/** L9: www.shekulli.info → https://shekulli.info (same path and query). */
+export function redirectToApex(request) {
+  const url = new URL(request.url);
+  if (url.hostname !== `www.${APEX_HOST}`) return null;
+  url.hostname = APEX_HOST;
+  url.protocol = 'https:';
+  return new Response(null, { status: 301, headers: { Location: url.toString() } });
+}

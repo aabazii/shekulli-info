@@ -20,6 +20,11 @@ bucket_name = "shekulli"
 pattern = "shekulli.info/*"
 zone_name = "shekulli.info"
 
+# L9: the Worker 301-redirects www to the apex (needs a proxied DNS record for www)
+[[routes]]
+pattern = "www.shekulli.info/*"
+zone_name = "shekulli.info"
+
 [triggers]
 crons = ["*/5 * * * *"]
 

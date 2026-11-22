@@ -21,7 +21,8 @@ import { handleRss, handleNewsSitemap } from './handlers/feeds.js';
 import { ensureArchive }    from './lib/migrate.js';
 import { redirectToHttps, redirectToApex } from './lib/http.js';
 import { dailyBackup, BACKUP_PREFIX, BACKUP_CRON } from './lib/backup.js';
-import { SECURITY_HEADERS } from './lib/headers.js';
+import { securityHeaders } from './lib/headers.js';
+import { adsConfig, withAds, handleAdsTxt } from './lib/ads.js';
 import { edgeCached, edgeKey } from './lib/cache.js';
 
 const ADMIN_ROUTES = new Set([
@@ -50,9 +51,9 @@ const ADMIN_CORS = {
   'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-FB-Token',
 };
 
-function withSecurityHeaders(response) {
+function withSecurityHeaders(response, env) {
   const res = new Response(response.body, response); // asset responses have immutable headers
-  for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+  for (const [k, v] of Object.entries(securityHeaders(!!adsConfig(env)))) {
     if (!res.headers.has(k)) res.headers.set(k, v);
   }
   return res;
@@ -79,6 +80,7 @@ const ROUTES = {
   '/news-sitemap.xml':   handleNewsSitemap,
   '/.well-known/security.txt': handleSecurityTxt,
   '/security.txt':       handleSecurityTxt,
+  '/ads.txt':            handleAdsTxt,
 };
 
 // NOTE: the main module must export only handlers — workerd treats every named
@@ -101,7 +103,8 @@ export default {
     // C1: redirect plain HTTP before any handler (admin, login, API) can run
     const redirect = redirectToApex(request) || redirectToHttps(request);
     if (redirect) return redirect;
-    return withSecurityHeaders(await route(request, env, ctx));
+    const res = await withAds(await route(request, env, ctx), request, env);
+    return withSecurityHeaders(res, env);
   },
 };
 

@@ -383,6 +383,13 @@
     return '';
   }
 
+  /* AdSense units placed by the Worker (only when ads are configured) */
+  function initAds() {
+    document.querySelectorAll('ins.adsbygoogle:not([data-adsbygoogle-status])').forEach(function () {
+      try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) {}
+    });
+  }
+
   function wireButtons() {
     const menuBtn = qs('[data-action="menu"]');
     const searchBtn = qs('[data-action="search"]');
@@ -396,6 +403,7 @@
     initBackToTop();
     initLazyImages();
     initBreaking();
+    initAds();
   }
 
   if (document.readyState === 'loading') {

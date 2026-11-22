@@ -70,6 +70,15 @@ npm run test:e2e   # Playwright against SITE_URL
 `npm run dev` passes `--infer-origin-from-routes=false`; without it wrangler presents every
 request as `http://shekulli.info/…` and the HTTP→HTTPS redirect loops locally.
 
+## Ads
+
+AdSense support is built in but **off** (`ADSENSE_CLIENT` is empty in `wrangler.toml`). Google
+does not currently allow AdSense on pages whose content is mainly in Albanian, and Kosovo is not
+on AdSense's list of supported countries, so leave it off unless Google's policy changes.
+When it is on, public pages get Google's tag, `/ads.txt` is served, the CSP opens to Google's
+ad hosts, and the privacy page must be updated to describe ads and cookies.
+Without ads the empty "REKLAMË" placeholder boxes stay hidden.
+
 ## Data and backups
 
 - **Archive (D1, binding `DB`)**: every article is a row in `posts` — no size cap and no age cutoff,

@@ -45,6 +45,11 @@ name = "PUBLIC_LIMITER"
 namespace_id = "1002"
 simple = { limit = 120, period = 60 }
 
+# Google AdSense (see src/lib/ads.js). Public values, not secrets. Empty = ads off.
+[vars]
+ADSENSE_CLIENT = ""        # e.g. "ca-pub-1234567890123456" from AdSense → Account → Account information
+ADSENSE_SLOT_SIDEBAR = ""  # optional: id of a "Display ad" unit for the 300×250 sidebar boxes
+
 [triggers]
 # */5: Facebook scrape (the only scheduled scrape)   17 3: daily posts backup to R2
 crons = ["*/5 * * * *", "17 3 * * *"]

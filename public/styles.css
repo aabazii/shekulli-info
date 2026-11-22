@@ -581,6 +581,9 @@ ol {
 /* ============================================================
    Ad
    ============================================================ */
+/* Hidden until the Worker fills it with a real AdSense unit (src/lib/ads.js) */
+.ad-slot:not(.is-filled) { display: none; }
+
 .ad-slot {
   background: var(--paper-3);
   border: 1px solid var(--rule);

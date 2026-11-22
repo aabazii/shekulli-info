@@ -34,12 +34,12 @@ const ADMIN_CORS = {
 };
 
 // Security headers added to every response.
-// 'unsafe-inline' is still needed for scripts because the pages use inline <script>
-// blocks and onclick attributes; the policy still blocks scripts from any other site,
-// plugins, <base> hijacking, and the site being framed (clickjacking).
-const CSP = [
+// M1: no 'unsafe-inline' for scripts — every page script lives in public/js/ and
+// handlers are bound with addEventListener, so injected markup cannot run script.
+// (Inline *styles* are still allowed; they are used throughout the pages.)
+export const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://connect.facebook.net https://static.cloudflareinsights.com",
+  "script-src 'self' https://connect.facebook.net https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https:",
   "font-src 'self' data:",
@@ -49,6 +49,7 @@ const CSP = [
   "base-uri 'self'",
   "object-src 'none'",
   "form-action 'self'",
+  "upgrade-insecure-requests",
 ].join('; ');
 
 const SECURITY_HEADERS = {

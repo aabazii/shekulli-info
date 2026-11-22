@@ -284,16 +284,22 @@ describe('Scrape into the archive', () => {
     expect((await getPost(env, 'fb_31')).body).toBe('short');
   });
 
-  it('one-time repair re-reads cut-off older posts by id, then never runs again', async () => {
+  it('one-time repair re-reads cut-off posts one by one, skips deleted ones, then stops', async () => {
     const longFirst = 'C'.repeat(100) + ' ' + 'D'.repeat(100);
+    const old = Date.now() - 200 * DAY_MS;
     const env = {
-      ...archiveEnv([post('fb_9_40', { fb_post_id: '9_40', title: longFirst.slice(0, 140), body: 'Rest.', published: Date.now() - 200 * DAY_MS })]),
+      ...archiveEnv([
+        post('fb_9_40', { fb_post_id: '9_40', title: longFirst.slice(0, 140), body: 'Rest.', published: old }),
+        post('fb_9_41', { fb_post_id: '9_41', title: longFirst.slice(0, 140), body: 'Gone.', published: old - 1 }),
+      ]),
       KV: memKV({ fb_permanent_token: 'test-token' }), BUCKET: memR2(),
     };
     const fetchMock = vi.fn(async (url) => {
       const u = String(url);
+      if (u.includes('ids=')) return new Response(JSON.stringify({ error: { message: 'The ids query parameter is deprecated in v26.0+.' } }));
       if (u.includes('/posts?')) return new Response(JSON.stringify({ data: [] }));
-      if (u.includes('ids=9_40')) return new Response(JSON.stringify({ '9_40': { id: '9_40', message: `${longFirst}\nRest.`, created_time: new Date(Date.now() - 200 * DAY_MS).toISOString() } }));
+      if (u.includes('/9_40?')) return new Response(JSON.stringify({ id: '9_40', message: `${longFirst}\nRest.`, created_time: new Date(old).toISOString() }));
+      if (u.includes('/9_41?')) return new Response(JSON.stringify({ error: { code: 100, message: 'Unsupported get request (deleted)' } }));
       return new Response('{}');
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -301,7 +307,10 @@ describe('Scrape into the archive', () => {
     await runScrape(env);
     vi.unstubAllGlobals();
     expect((await getPost(env, 'fb_9_40')).body).toBe(`${longFirst}\n\nRest.`);
-    expect(fetchMock.mock.calls.filter(c => String(c[0]).includes('ids=')).length).toBe(1); // ran once
+    expect((await getPost(env, 'fb_9_41')).body).toBe('Gone.');        // deleted on Facebook: left as is
+    const perPost = fetchMock.mock.calls.map(c => String(c[0])).filter(u => /\/9_4[01]\?/.test(u));
+    expect(perPost).toHaveLength(2);                                       // each read once, then done
+    expect(fetchMock.mock.calls.some(c => String(c[0]).includes('ids='))).toBe(false);
   });
 
   it('admin backfill pages through older Facebook posts and stops at the oldest', async () => {

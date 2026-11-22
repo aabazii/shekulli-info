@@ -3,7 +3,7 @@ import { purgePostCaches } from '../../lib/cache.js';
 import { mirrorImage } from '../../lib/r2.js';
 import { allPosts, savePosts, clearPosts, countPosts, postsWithBrokenPhotos, setPhotos, getSetting, setSetting } from '../../lib/posts.js';
 import { MIGRATION_KEY, migrateFromKv } from '../../lib/migrate.js';
-import { fetchPostsPage, fbPostToArticle, ingestFacebookArticles, withPageToken } from '../scrape.js';
+import { fetchPostsPage, fbPostToArticle, ingestFacebookArticles, withPageToken, fetchPostById } from '../scrape.js';
 import { backupPosts } from '../../lib/backup.js';
 import { GRAPH_VER } from '../../lib/facebook.js';
 
@@ -121,24 +121,17 @@ export async function handleUtils(request, env, ctx) {
   if (action === 'fix-images') {
     const token_fb  = await env.KV.get('fb_permanent_token') || await env.KV.get('fb_longlived_token') || env.FB_PAGE_TOKEN;
 
-    const broken = await postsWithBrokenPhotos(env, 60);
+    // 20 per click: one Facebook read + one image download each stays inside the subrequest limit
+    const broken = await postsWithBrokenPhotos(env, 20);
     if (broken.length === 0) return adminJson({ ok: true, message: 'No broken images found' });
 
-    const fbIds = broken.filter(p => p.fb_post_id).map(p => p.fb_post_id);
+    // Graph API v26.0 removed the multi-post ?ids= parameter: read each post on its own
     const freshPhotos = {};
-
-    if (token_fb && fbIds.length > 0) {
-      for (let i = 0; i < fbIds.length; i += 20) {
-        const batch = fbIds.slice(i, i + 20).join(',');
+    if (token_fb) {
+      for (const p of broken.filter(p => p.fb_post_id)) {
         try {
-          const r = await fetch(
-            `https://graph.facebook.com/${GRAPH_VER}?ids=${batch}&fields=full_picture&access_token=${token_fb}`,
-            { signal: AbortSignal.timeout(10000) }
-          );
-          const data = await r.json();
-          for (const [id, val] of Object.entries(data)) {
-            if (val.full_picture) freshPhotos[id] = val.full_picture;
-          }
+          const data = await fetchPostById(token_fb, p.fb_post_id, 'full_picture');
+          if (data?.full_picture) freshPhotos[p.fb_post_id] = data.full_picture;
         } catch { /* continue */ }
       }
     }

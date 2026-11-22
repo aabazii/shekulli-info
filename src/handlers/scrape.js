@@ -258,26 +258,47 @@ export async function withPageToken(env, headerToken, fn) {
  * Runs from the cron until it succeeds once, then never again.
  */
 export const REPAIR_KEY = 'repair_cut_first_line_v1';
+const REPAIR_PER_RUN = 8; // one Facebook request each: keeps a cron run inside the Free-plan subrequest limit
+
+/**
+ * One post by id. Graph API v26.0 removed the multi-post `?ids=` parameter, so posts
+ * are read one at a time. Returns null for a post Facebook no longer shows (deleted/hidden);
+ * throws on token errors so the caller can recover.
+ */
+export async function fetchPostById(token, id, fields = POST_FIELDS) {
+  const params = new URLSearchParams({ fields, access_token: token });
+  const res  = await fetch(`https://graph.facebook.com/${GRAPH_VER}/${encodeURIComponent(id)}?${params}`, { signal: AbortSignal.timeout(10000) });
+  const data = await res.json();
+  if (data.error) {
+    if (AUTH_ERROR_CODES.has(data.error.code)) throw Object.assign(new Error(data.error.message), { code: data.error.code });
+    return null;
+  }
+  return data;
+}
 
 export async function repairCutPosts(env, token) {
-  if (await getSetting(env, REPAIR_KEY)) return null;
+  const state = await getSetting(env, REPAIR_KEY);
+  if (state?.done) return null;
+  const processed = new Set(state?.processed || []);
   const { results } = await env.DB.prepare(`
     SELECT fb_post_id FROM posts
     WHERE id LIKE 'fb_%' AND fb_post_id IS NOT NULL AND edited_at IS NULL AND length(title) >= 135
-    LIMIT 200`).all();
-  const ids = results.map(r => r.fb_post_id).filter(id => /^[0-9_]+$/.test(id));
-  let repaired = 0;
-  for (let i = 0; i < ids.length; i += 40) {
-    const params = new URLSearchParams({ ids: ids.slice(i, i + 40).join(','), fields: POST_FIELDS, access_token: token });
-    const res  = await fetch(`https://graph.facebook.com/${GRAPH_VER}/?${params}`, { signal: AbortSignal.timeout(15000) });
-    const data = await res.json();
-    if (data.error) throw Object.assign(new Error(data.error.message), { code: data.error.code });
-    const articles = Object.values(data).map(fbPostToArticle).filter(Boolean);
-    repaired += (await ingestFacebookArticles(env, articles, { mirrorStale: 0 })).updated;
+    ORDER BY published DESC LIMIT 500`).all();
+  const todo = results.map(r => r.fb_post_id).filter(id => /^[0-9_]+$/.test(id) && !processed.has(id));
+
+  const fetched = [];
+  for (const id of todo.slice(0, REPAIR_PER_RUN)) {
+    const p = await fetchPostById(token, id);
+    processed.add(id);
+    if (p) fetched.push(p);
   }
-  const record = { at: Date.now(), checked: ids.length, repaired };
+  const articles = fetched.map(fbPostToArticle).filter(Boolean);
+  const repaired = (state?.repaired || 0)
+    + (articles.length ? (await ingestFacebookArticles(env, articles, { mirrorStale: 0 })).updated : 0);
+
+  const record = { done: todo.length <= REPAIR_PER_RUN, repaired, processed: [...processed], at: Date.now() };
   await setSetting(env, REPAIR_KEY, record);
-  console.log('Repaired cut-off posts:', JSON.stringify(record));
+  console.log(`Repair of cut-off posts: ${record.processed.length} checked, ${repaired} repaired${record.done ? ' — done' : ''}`);
   return record;
 }
 

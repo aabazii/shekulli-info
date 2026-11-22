@@ -93,7 +93,7 @@ request as `http://shekulli.info/…` and the HTTP→HTTPS redirect loops locall
   and deletes backups older than 30 days. `POST /api/admin/utils?action=clear` requires
   `&confirm=DELETE-ALL` and first writes `backups/pre-clear-<timestamp>/`. Backups are never
   served through `/img/`.
-- **Restore** to a point in time (last 30 days):
+- **Restore** to a point in time (last 30 days on Workers Paid, 7 days on Free):
 
   ```bash
   npx wrangler d1 time-travel restore shekulli --timestamp=2026-11-22T10:00:00Z

@@ -30,8 +30,8 @@ GitHub ──► GitHub Actions CI/CD (.github/workflows/ci.yml)
 Worker crons: `*/5 * * * *` (Facebook scrape) and `17 3 * * *` (daily R2 backup of posts).
 Workflows: `scrape.yml` (manual scrape trigger only), `daily-monitor.yml` (health check, opens an issue on failure), `uptime.yml` (smoke tests every 6h).
 
-The sport RSS scraper (`POST /api/scrape-sport`) is **not scheduled**: it republishes the
-full text of third-party articles, which needs an owner decision on licensing first.
+The site publishes only posts from the Shekulli Facebook Page (plus articles editors write in
+the admin panel). There is no third-party news scraper.
 
 ## Secrets
 
@@ -39,7 +39,7 @@ Set on the Worker with `npx wrangler secret put <NAME>`: `ADMIN_PASSWORD`, `SESS
 GitHub Actions secrets: `CLOUDFLARE_API_TOKEN`, `ADMIN_PASSWORD`, `FB_PAGE_TOKEN`.
 
 - **`ADMIN_PASSWORD`** — the editors' login password and the Bearer token for automation
-  (`POST /api/scrape`, `/api/scrape-sport`). Use a random value of **at least 24 characters**,
+  (`POST /api/scrape`). Use a random value of **at least 24 characters**,
   e.g. `openssl rand -base64 24`. Never reuse it anywhere else, never commit it, and rotate it
   (Worker secret *and* GitHub secret) whenever someone leaves or it may have leaked.
 - **`SESSION_SECRET`** — signs the 2-hour admin session cookie. At least 32 random characters

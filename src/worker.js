@@ -5,7 +5,6 @@ import { handleSitemap }    from './handlers/sitemap.js';
 import { handleViews }      from './handlers/views.js';
 import { handleHealth }     from './handlers/health.js';
 import { handleScrape, runScrape } from './handlers/scrape.js';
-import { handleScrapeSport } from './handlers/scrape-sport.js';
 import { handleDelete }     from './handlers/admin/delete.js';
 import { handleEdit }       from './handlers/admin/edit.js';
 import { handleUpload }     from './handlers/admin/upload.js';
@@ -29,12 +28,12 @@ const ADMIN_ROUTES = new Set([
   '/api/admin/delete', '/api/admin/edit', '/api/admin/upload',
   '/api/admin/utils',  '/api/admin/import', '/api/admin/verify', '/api/admin/logout',
   '/api/admin/breaking',
-  '/api/scrape',       '/api/scrape-sport',
+  '/api/scrape',
 ]);
 
 // Routes that read or write the D1 archive: make sure the one-time KV → D1 copy has run first
 const ARCHIVE_ROUTES = new Set([
-  '/api/articles', '/api/views', '/api/search', '/api/related', '/api/scrape', '/api/scrape-sport',
+  '/api/articles', '/api/views', '/api/search', '/api/related', '/api/scrape',
   '/api/admin/delete', '/api/admin/edit', '/api/admin/utils', '/api/admin/import',
   '/article', '/sitemap.xml', '/news-sitemap.xml', '/rss.xml',
 ]);
@@ -64,7 +63,6 @@ const ROUTES = {
   '/api/views':          handleViews,
   '/api/health':         handleHealth,
   '/api/scrape':         handleScrape,
-  '/api/scrape-sport':   handleScrapeSport,
   '/api/admin/delete':   handleDelete,
   '/api/admin/edit':     handleEdit,
   '/api/admin/upload':   handleUpload,

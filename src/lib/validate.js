@@ -13,8 +13,6 @@ import { CATEGORIES, ID_RE } from './categories.js';
 
 export const LIMITS = { title: 300, standfirst: 600, body: 50_000, kicker: 80, author: 120 };
 
-// Third-party RSS source used by scrape-sport (links back to the original article are allowed)
-export const RSS_SOURCE_HOSTS = ['gazetaexpress.com'];
 const FB_HOSTS = ['facebook.com', 'fb.watch'];
 
 // C0 controls except \t and \n, DEL, C1 controls, and bidi/zero-width format characters
@@ -38,7 +36,7 @@ export function cleanPhoto(v) {
   return '';
 }
 
-/** https:// URL on facebook.com / fb.watch or the RSS source; anything else → '' */
+/** https:// URL on facebook.com / fb.watch (our own Page's posts and videos); anything else → '' */
 export function cleanLink(v) {
   const s = typeof v === 'string' ? v.trim() : '';
   if (!s) return '';
@@ -46,7 +44,7 @@ export function cleanLink(v) {
     const u = new URL(s);
     if (u.protocol !== 'https:' || u.username || u.password) return '';
     const host = u.hostname.toLowerCase();
-    if (hostMatches(host, FB_HOSTS) || hostMatches(host, RSS_SOURCE_HOSTS)) return u.href;
+    if (hostMatches(host, FB_HOSTS)) return u.href;
   } catch { /* fall through */ }
   return '';
 }

@@ -120,7 +120,7 @@ async function publish() {
   if (!body) { toast('⚠ Teksti nuk mund të jetë bosh.'); return; }
 
   const rawId = document.getElementById('edit-id').value;
-  // Preserve string IDs (e.g. fb_12345, rss_sport_...) — only coerce to number for new articles
+  // Preserve string IDs (e.g. fb_12345) — only coerce to number for new articles
   const id = rawId || Date.now();
   const cat = document.getElementById('f-category').value;
   const article = {

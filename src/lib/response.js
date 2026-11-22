@@ -91,7 +91,7 @@ export async function hasValidSession(request, env) {
  *   - a valid session cookie (admin UI). State-changing methods must also carry
  *     an Origin header equal to https://shekulli.info (CSRF protection); or
  *   - the Bearer password, only where `allowBearer` is set (login and automation:
- *     /api/admin/verify, /api/scrape, /api/scrape-sport).
+ *     /api/admin/verify, /api/scrape).
  */
 export async function requireAdmin(request, env, { allowBearer = false } = {}) {
   if (await hasValidSession(request, env)) {

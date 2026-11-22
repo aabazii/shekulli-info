@@ -60,10 +60,11 @@ describe('M4: normaliseArticle', () => {
     }
   });
 
-  it('postUrl/videoUrl must be https on facebook.com, fb.watch or the RSS source', () => {
+  it('postUrl/videoUrl must be https on facebook.com or fb.watch', () => {
     expect(cleanLink('https://www.facebook.com/shekulliinfo/posts/1')).toBe('https://www.facebook.com/shekulliinfo/posts/1');
     expect(cleanLink('https://fb.watch/abc/')).toBe('https://fb.watch/abc/');
-    expect(cleanLink('https://www.gazetaexpress.com/sport/x/')).toBe('https://www.gazetaexpress.com/sport/x/');
+    // Only our own Facebook Page is a trusted link source; other news sites are not
+    expect(cleanLink('https://www.gazetaexpress.com/sport/x/')).toBe('');
     for (const bad of ['http://www.facebook.com/x', 'https://facebook.com.evil.example/x', 'https://evilfacebook.com/x', 'javascript:alert(1)']) {
       expect(cleanLink(bad), bad).toBe('');
     }

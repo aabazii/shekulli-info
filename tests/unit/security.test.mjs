@@ -67,28 +67,8 @@ describe('CORS headers', () => {
   });
 });
 
-// ── Upload file-type whitelist ────────────────────────────────────────────────
-
-describe('Upload validation', () => {
-  const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
-  const MAX_BYTES = 10 * 1024 * 1024;
-
-  it('allows JPEG', () => expect(ALLOWED_TYPES.has('image/jpeg')).toBe(true));
-  it('allows PNG',  () => expect(ALLOWED_TYPES.has('image/png')).toBe(true));
-  it('allows WebP', () => expect(ALLOWED_TYPES.has('image/webp')).toBe(true));
-  it('allows GIF',  () => expect(ALLOWED_TYPES.has('image/gif')).toBe(true));
-
-  it('blocks HTML uploads',       () => expect(ALLOWED_TYPES.has('text/html')).toBe(false));
-  it('blocks JavaScript uploads', () => expect(ALLOWED_TYPES.has('application/javascript')).toBe(false));
-  it('blocks SVG uploads',        () => expect(ALLOWED_TYPES.has('image/svg+xml')).toBe(false));
-  it('blocks plain text uploads', () => expect(ALLOWED_TYPES.has('text/plain')).toBe(false));
-  it('blocks PHP uploads',        () => expect(ALLOWED_TYPES.has('application/x-php')).toBe(false));
-
-  it('enforces a 10 MB ceiling', () => {
-    expect(MAX_BYTES).toBe(10 * 1024 * 1024);
-    expect(MAX_BYTES + 1).toBeGreaterThan(MAX_BYTES); // trivial but documents intent
-  });
-});
+// ── Upload validation (L3) ─────────────────────────────────────────────────────
+// Real handler tests live in upload.test.mjs.
 
 // ── SSRF protection ───────────────────────────────────────────────────────────
 

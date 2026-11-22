@@ -10,6 +10,8 @@ Albanian-language news platform that aggregates posts from the Shekulli Facebook
 
 Everything runs on a single Cloudflare Worker (`src/worker.js`) that serves the API and the static pages.
 
+Only files inside `public/` are deployed as static assets (`assets.directory = "./public"`). Anything else in the repo — docs, tests, config, notes — is never served. Put new public files in `public/`.
+
 ```
 GitHub ──► GitHub Actions CI/CD (.github/workflows/ci.yml)
               │

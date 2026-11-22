@@ -41,3 +41,23 @@ describe('EXTRA-2: SSR ignores the visitor\'s conditional headers', () => {
     expect((await res.text()).length).toBeGreaterThan(1000);
   });
 });
+
+import { absoluteImageUrl } from '../../src/handlers/article-ssr.js';
+
+describe('L7: absolute og:image / twitter:image', () => {
+  it('turns /img/ paths into absolute https URLs', () => {
+    expect(absoluteImageUrl('/img/m/abc.jpg')).toBe('https://shekulli.info/img/m/abc.jpg');
+  });
+  it('keeps https URLs and falls back to the logo otherwise', () => {
+    expect(absoluteImageUrl('https://cdn.example/x.jpg')).toBe('https://cdn.example/x.jpg');
+    expect(absoluteImageUrl('')).toBe('https://shekulli.info/assets/logo.png');
+    expect(absoluteImageUrl('javascript:alert(1)')).toBe('https://shekulli.info/assets/logo.png');
+    expect(absoluteImageUrl('http://insecure.example/x.jpg')).toBe('https://shekulli.info/assets/logo.png');
+  });
+  it('SSR output contains the absolute image URL in og:image and twitter:image', async () => {
+    const env = { ASSETS: assets(ARTICLE_TPL), KV: kvWith([POST]) };
+    const html = await (await handleArticleSSR(new Request('https://shekulli.info/article?id=fb_1'), env, {})).text();
+    expect(html).toContain('id="og-image" content="https://shekulli.info/img/m/abc.jpg"');
+    expect(html).toContain('id="tw-image" content="https://shekulli.info/img/m/abc.jpg"');
+  });
+});

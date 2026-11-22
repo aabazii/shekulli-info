@@ -9,6 +9,16 @@ function esc(str) {
     .replace(/>/g, '&gt;');
 }
 
+const DEFAULT_IMAGE = 'https://shekulli.info/assets/logo.png';
+
+/** L7: social crawlers reject relative og:image URLs — always emit an absolute https URL. */
+export function absoluteImageUrl(photo) {
+  const p = String(photo || '').trim();
+  if (p.startsWith('/img/')) return `https://shekulli.info${p}`;
+  if (/^https:\/\//i.test(p)) return p;
+  return DEFAULT_IMAGE;
+}
+
 export async function handleArticleSSR(request, env) {
   const url = new URL(request.url);
   const id = url.searchParams.get('id');
@@ -35,7 +45,7 @@ export async function handleArticleSSR(request, env) {
 
   const title = (article.title || 'Shekulli.info').slice(0, 200);
   const desc  = esc((article.standfirst || article.body || '').slice(0, 160));
-  const image = esc(article.photo || 'https://shekulli.info/assets/logo.png');
+  const image = esc(absoluteImageUrl(article.photo));
   const pageUrl = esc(`https://shekulli.info/article?id=${encodeURIComponent(id)}`);
   const escapedTitle = esc(title);
 

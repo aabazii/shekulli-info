@@ -4,7 +4,7 @@ import { handleCategorySSR } from './handlers/category-ssr.js';
 import { handleSitemap }    from './handlers/sitemap.js';
 import { handleViews }      from './handlers/views.js';
 import { handleHealth }     from './handlers/health.js';
-import { handleScrape }     from './handlers/scrape.js';
+import { handleScrape, runScrape } from './handlers/scrape.js';
 import { handleScrapeSport } from './handlers/scrape-sport.js';
 import { handleDelete }     from './handlers/admin/delete.js';
 import { handleEdit }       from './handlers/admin/edit.js';
@@ -12,12 +12,13 @@ import { handleUpload }     from './handlers/admin/upload.js';
 import { handleUtils }      from './handlers/admin/utils.js';
 import { handleImport }     from './handlers/admin/import.js';
 import { handleVerify }     from './handlers/admin/verify.js';
+import { handleLogout }     from './handlers/admin/logout.js';
 import { handleFixtures }   from './handlers/fixtures.js';
 import { redirectToHttps, redirectToApex } from './lib/http.js';
 
 const ADMIN_ROUTES = new Set([
   '/api/admin/delete', '/api/admin/edit', '/api/admin/upload',
-  '/api/admin/utils',  '/api/admin/import', '/api/admin/verify',
+  '/api/admin/utils',  '/api/admin/import', '/api/admin/verify', '/api/admin/logout',
   '/api/scrape',       '/api/scrape-sport',
 ]);
 
@@ -30,7 +31,7 @@ const PUBLIC_CORS = {
 const ADMIN_CORS = {
   'Access-Control-Allow-Origin': 'https://shekulli.info',
   'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-FB-Token,X-Vercel-Cron',
+  'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-FB-Token',
 };
 
 // Security headers added to every response.
@@ -81,16 +82,15 @@ const ROUTES = {
   '/api/admin/utils':    handleUtils,
   '/api/admin/import':   handleImport,
   '/api/admin/verify':   handleVerify,
+  '/api/admin/logout':   handleLogout,
   '/api/fixtures':       handleFixtures,
 };
 
 export default {
   async scheduled(controller, env, ctx) {
-    const req = new Request('https://shekulli.info/api/scrape', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${env.ADMIN_PASSWORD}` },
-    });
-    await handleScrape(req, env);
+    // Runs the scrape directly: the cron no longer needs (or sends) the admin password
+    const result = await runScrape(env);
+    if (!result.ok) console.error('Scheduled scrape failed:', result.message);
   },
 
   async fetch(request, env, ctx) {

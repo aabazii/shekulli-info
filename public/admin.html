@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="sq">
+<html lang="sq" class="auth-pending">
 
 <head>
   <meta charset="utf-8">
@@ -8,6 +8,10 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="colors_and_type.css">
   <style>
+    html.auth-pending body {
+      visibility: hidden;
+    }
+
     body {
       background: var(--paper-3);
       margin: 0;

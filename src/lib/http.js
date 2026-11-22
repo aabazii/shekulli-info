@@ -27,3 +27,37 @@ export function redirectToApex(request) {
   url.protocol = 'https:';
   return new Response(null, { status: 301, headers: { Location: url.toString() } });
 }
+
+/** Requests whose Origin is ours. Local dev origins count only on local hosts. */
+export function isSameOrigin(request) {
+  const origin = request.headers.get('Origin');
+  if (!origin) return false;
+  if (origin === SITE_ORIGIN) return true;
+  const url = new URL(request.url);
+  return isLocalHost(url.hostname) && origin === url.origin;
+}
+
+/**
+ * Rate-limit key for the client. IPv6 clients are keyed by their /64 prefix
+ * (one subscriber usually owns a whole /64, so per-address keys are free to rotate).
+ */
+export function clientKey(request) {
+  const ip = (request.headers.get('CF-Connecting-IP') || '').trim();
+  if (!ip) return 'unknown';
+  if (!ip.includes(':')) return `v4:${ip}`;
+  const mapped = ip.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i);
+  if (mapped) return `v4:${mapped[1]}`;
+  return `v6:${ipv6Prefix64(ip)}`;
+}
+
+function ipv6Prefix64(ip) {
+  const addr = ip.split('%')[0].toLowerCase();
+  const [head, tail] = addr.split('::');
+  const h = head ? head.split(':') : [];
+  let groups = h;
+  if (tail !== undefined) {
+    const t = tail ? tail.split(':') : [];
+    groups = [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
+  }
+  return groups.slice(0, 4).map(g => (parseInt(g, 16) || 0).toString(16)).join(':') + '::/64';
+}

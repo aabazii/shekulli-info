@@ -1,7 +1,6 @@
 import { kvGet, kvSet } from '../lib/kv.js';
-import { json, cors, requireAdmin } from '../lib/response.js';
+import { adminJson, cors, requireAdmin } from '../lib/response.js';
 import { mirrorImage } from '../lib/r2.js';
-import { checkRateLimit } from '../lib/rateLimit.js';
 
 const RSS_FEED = 'https://www.gazetaexpress.com/category/sport/feed/';
 
@@ -37,15 +36,17 @@ function htmlToText(html) {
 
 export async function handleScrapeSport(request, env) {
   if (request.method === 'OPTIONS') return cors();
+  if (request.method !== 'POST') return adminJson({ ok: false, message: 'Method not allowed' }, 405);
 
-  const denied = await requireAdmin(request, env);
+  const denied = await requireAdmin(request, env, { allowBearer: true });
   if (denied) return denied;
 
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-  if (!await checkRateLimit(env, `scrape-sport:${ip}`, 5, 60)) {
-    return json({ ok: false, message: 'Rate limit exceeded — wait a minute' }, 429);
-  }
+  const result = await runScrapeSport(env);
+  return adminJson(result, result.ok ? 200 : 500);
+}
 
+export async function runScrapeSport(env) {
+  const json = (data) => data; // results are plain objects; the caller wraps them
   try {
     const feedRes = await fetch(RSS_FEED, {
       headers: { 'User-Agent': 'Mozilla/5.0' },
@@ -120,6 +121,6 @@ export async function handleScrapeSport(request, env) {
     return json({ ok: true, message: `✅ Sport: ${parts.join(', ')} (${merged.length} total)` });
   } catch (e) {
     console.error('Sport scrape error:', e);
-    return json({ ok: false, message: 'Internal server error' }, 500);
+    return { ok: false, message: 'Internal server error' };
   }
 }

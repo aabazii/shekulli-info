@@ -1,15 +1,32 @@
-/* Auth gate — redirect to login if not authenticated */
-const SESSION_KEY = 'shekulli_admin_session';
-if (sessionStorage.getItem(SESSION_KEY) !== '1') {
-  location.replace('login?next=admin');
+/* Auth: the admin session is an HttpOnly cookie set by /api/admin/verify.
+   Scripts never see it, and the password is never stored in the browser. */
+
+/* Clean up the old scheme, which kept the raw password in sessionStorage */
+try {
+  sessionStorage.removeItem('shekulli_admin_token');
+  sessionStorage.removeItem('shekulli_admin_session');
+} catch (e) {}
+
+function goToLogin() { location.replace('login?next=admin'); }
+
+/* Page stays hidden (html.auth-pending) until the session is confirmed */
+fetch('/api/admin/verify', { credentials: 'same-origin', cache: 'no-store' })
+  .then(r => r.ok ? r.json() : null)
+  .then(d => {
+    if (d && d.authenticated) document.documentElement.classList.remove('auth-pending');
+    else goToLogin();
+  })
+  .catch(goToLogin);
+
+/* Same-origin fetch with the session cookie; an expired session sends you back to login */
+async function adminFetch(url, opts = {}) {
+  const res = await fetch(url, { ...opts, credentials: 'same-origin' });
+  if (res.status === 401) { goToLogin(); throw new Error('Sesioni skadoi — hyni sërish.'); }
+  return res;
 }
 
-const ADMIN_TOKEN = sessionStorage.getItem('shekulli_admin_token') || '';
-if (!ADMIN_TOKEN) { sessionStorage.removeItem(SESSION_KEY); location.replace('login?next=admin'); }
-
-function logout() {
-  sessionStorage.removeItem(SESSION_KEY);
-  sessionStorage.removeItem('shekulli_admin_token');
+async function logout() {
+  try { await fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin' }); } catch (e) {}
   location.replace('login');
 }
 
@@ -32,12 +49,9 @@ async function handleFileUpload(input) {
   btn.disabled = true;
 
   try {
-    const res = await fetch('/api/admin/upload?filename=' + encodeURIComponent(file.name), {
+    const res = await adminFetch('/api/admin/upload?filename=' + encodeURIComponent(file.name), {
       method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${ADMIN_TOKEN}`,
-        'Content-Type': file.type,
-      },
+      headers: { 'Content-Type': file.type },
       body: file,
     });
     const data = await res.json();
@@ -74,10 +88,7 @@ async function fixImages(event) {
   btn.disabled = true;
   btn.textContent = '⏳ Duke rregulluar...';
   try {
-    const r = await fetch('/api/admin/utils?action=fix-images', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${ADMIN_TOKEN}` },
-    });
+    const r = await adminFetch('/api/admin/utils?action=fix-images', { method: 'POST' });
     const d = await r.json();
     alert(d.message || 'Done');
     loadArticles();
@@ -129,12 +140,9 @@ async function publish() {
   btn.textContent = '⏳ Duke ruajtur…';
 
   try {
-    const res = await fetch('/api/admin/edit', {
+    const res = await adminFetch('/api/admin/edit', {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${ADMIN_TOKEN}`,
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ article }),
     });
     const data = await res.json();
@@ -171,10 +179,7 @@ function editArticle(id) {
 async function removeArticle(id) {
   if (!confirm('Jeni i sigurt? Ky veprim nuk mund të kthehet prapa.')) return;
   try {
-    const res = await fetch('/api/admin/delete?id=' + encodeURIComponent(id), {
-      method: 'DELETE',
-      headers: { 'Authorization': `Bearer ${ADMIN_TOKEN}` }
-    });
+    const res = await adminFetch('/api/admin/delete?id=' + encodeURIComponent(id), { method: 'DELETE' });
     const data = await res.json();
     if (!data.ok) throw new Error(data.message);
     // Also remove from local cache so UI updates immediately

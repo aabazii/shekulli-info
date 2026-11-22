@@ -1,8 +1,7 @@
 import { kvGet, kvSet } from '../lib/kv.js';
-import { json, cors, requireAdmin } from '../lib/response.js';
+import { adminJson, cors, requireAdmin } from '../lib/response.js';
 import { mirrorImage } from '../lib/r2.js';
 import { guessCategory } from '../lib/category.js';
-import { checkRateLimit } from '../lib/rateLimit.js';
 
 const GRAPH_VER = 'v21.0';
 const FB_PAGE_ID = 'shekulliinfo';
@@ -98,27 +97,33 @@ async function fetchPosts(token) {
   throw lastErr;
 }
 
+/**
+ * HTTP entry point (manual trigger / automation). Bearer password is accepted here
+ * (rate-limited by AUTH_LIMITER), as is an admin session cookie.
+ */
 export async function handleScrape(request, env) {
   if (request.method === 'OPTIONS') return cors();
+  if (request.method !== 'POST') return adminJson({ ok: false, message: 'Method not allowed' }, 405);
 
-  const denied = await requireAdmin(request, env);
+  const denied = await requireAdmin(request, env, { allowBearer: true });
   if (denied) return denied;
-
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-  if (!await checkRateLimit(env, `scrape:${ip}`, 5, 60)) {
-    return json({ ok: false, message: 'Rate limit exceeded — wait a minute' }, 429);
-  }
 
   const url = new URL(request.url);
   if (url.searchParams.get('reset') === 'token') {
     await clearTokenCache(env);
-    return json({ ok: true, message: 'Cached tokens cleared (both permanent and long-lived)' });
+    return adminJson({ ok: true, message: 'Cached tokens cleared (both permanent and long-lived)' });
   }
 
+  const result = await runScrape(env, { headerToken: request.headers.get('x-fb-token') || null });
+  return adminJson(result, result.ok ? 200 : 500);
+}
+
+/** The scrape itself. Called directly by the Worker cron — no password involved. */
+export async function runScrape(env, { headerToken = null } = {}) {
+  const json = (data) => data; // results are plain objects; the caller wraps them
   try {
-    const headerToken = request.headers.get('x-fb-token') || null;
     const token = await resolveToken(env, headerToken);
-    if (!token) return json({ ok: false, message: 'FB_PAGE_TOKEN not set' }, 500);
+    if (!token) return { ok: false, message: 'FB_PAGE_TOKEN not set' };
 
     let fbPosts;
     try {
@@ -236,6 +241,6 @@ export async function handleScrape(request, env) {
     return json({ ok: true, message: `✅ ${parts.join(', ')} (${merged.length} total)` });
   } catch (e) {
     console.error('Scrape error:', e);
-    return json({ ok: false, message: 'Internal server error' }, 500);
+    return { ok: false, message: 'Internal server error' };
   }
 }

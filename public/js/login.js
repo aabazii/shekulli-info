@@ -1,4 +1,11 @@
-const SESSION_KEY = 'shekulli_admin_session';
+/* Login page. The password is sent once to /api/admin/verify, which answers with an
+   HttpOnly session cookie. The password itself is never stored in the browser. */
+
+/* Clean up the old scheme, which kept the raw password in sessionStorage */
+try {
+  sessionStorage.removeItem('shekulli_admin_token');
+  sessionStorage.removeItem('shekulli_admin_session');
+} catch (e) {}
 
 /* Only redirect to known internal pages — never to an arbitrary ?next= value
    (prevents open redirects and javascript: URLs running after login). */
@@ -8,10 +15,11 @@ function nextPage() {
   return ALLOWED_NEXT.has(next) ? next : 'admin';
 }
 
-/* Redirect to admin if already logged in */
-if (sessionStorage.getItem(SESSION_KEY) === '1') {
-  location.replace(nextPage());
-}
+/* Redirect to admin if a valid session cookie already exists */
+fetch('/api/admin/verify', { credentials: 'same-origin', cache: 'no-store' })
+  .then(r => r.ok ? r.json() : null)
+  .then(d => { if (d && d.authenticated) location.replace(nextPage()); })
+  .catch(() => {});
 
 function shakeBox() {
   const box = document.querySelector('.login-box');
@@ -24,9 +32,15 @@ function shakeBox() {
   }, 60);
 }
 
+function showError(msg) {
+  const err = document.getElementById('error');
+  err.textContent = msg;
+  err.classList.add('show');
+}
+
 async function doLogin(e) {
   e.preventDefault();
-  const input = document.getElementById('password').value;
+  const pw = document.getElementById('password');
   const btn = document.querySelector('.btn-login');
 
   btn.textContent = 'Duke kontrolluar…';
@@ -35,30 +49,27 @@ async function doLogin(e) {
   try {
     const res = await fetch('/api/admin/verify', {
       method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + input },
+      credentials: 'same-origin',
+      headers: { 'Authorization': 'Bearer ' + pw.value },
     });
 
     if (res.ok) {
-      sessionStorage.setItem(SESSION_KEY, '1');
-      sessionStorage.setItem('shekulli_admin_token', input);
+      pw.value = '';
       location.replace(nextPage());
-    } else {
-      const err = document.getElementById('error');
-      err.classList.add('show');
-      document.getElementById('password').value = '';
-      document.getElementById('password').focus();
-      shakeBox();
+      return;
     }
+    if (res.status === 429) showError('Shumë tentativa. Prisni një minutë dhe provoni sërish.');
+    else if (res.status === 401) showError('Fjalëkalimi është i gabuar. Provoni sërish.');
+    else showError('Gabim në server. Provoni më vonë.');
+    pw.value = '';
+    pw.focus();
+    shakeBox();
   } catch (networkErr) {
-    const err = document.getElementById('error');
-    err.textContent = 'Gabim rrjeti. Kontrolloni lidhjen dhe provoni sërish.';
-    err.classList.add('show');
+    showError('Gabim rrjeti. Kontrolloni lidhjen dhe provoni sërish.');
   } finally {
     btn.textContent = 'Hyni →';
     btn.disabled = false;
   }
-
-  return false;
 }
 
 document.getElementById('login-form').addEventListener('submit', doLogin);

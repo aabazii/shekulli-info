@@ -85,7 +85,7 @@ export async function runScrapeSport(env) {
     // L1: only mirror images for items we don't already have (used to re-download every feed image every run)
     await Promise.all(raw.map(async item => {
       if (item.photo && !known.has(item.id) && !blocklist.has(item.id)) {
-        item.photo = await mirrorImage(item.photo, item.id, env);
+        item.photo = await mirrorImage(item.photo, env);
       }
     }));
 

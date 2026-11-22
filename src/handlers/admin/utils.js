@@ -92,7 +92,7 @@ export async function handleUtils(request, env, ctx) {
     await Promise.all(broken.map(async p => {
       const freshUrl = (p.fb_post_id && freshPhotos[p.fb_post_id]) || p.photo;
       if (!freshUrl || freshUrl.includes('vercel-storage.com') || freshUrl.includes('blob.vercel')) return;
-      const mirrored = await mirrorImage(freshUrl, `fix-${p.published}`, env);
+      const mirrored = await mirrorImage(freshUrl, env);
       if (mirrored !== freshUrl) newPhotos.set(String(p.id), mirrored);
     }));
 

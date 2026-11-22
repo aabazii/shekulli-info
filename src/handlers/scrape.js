@@ -186,15 +186,15 @@ export async function runScrape(env, { headerToken = null } = {}) {
     // 1. Slow network work (image mirroring) against a snapshot, outside the write
     const { posts: snapshot } = await readPosts(env);
     const snapMap = new Map(snapshot.map(p => [String(p.id), p]));
-    const toMirror = new Map(); // source URL → published (used for the R2 key)
+    const toMirror = new Set(); // source URLs
     for (const p of posts) {
       if (blocklist.has(p.id)) continue;
-      if (!snapMap.has(p.id) && p.photo) toMirror.set(p.photo, p.published);
+      if (!snapMap.has(p.id) && p.photo) toMirror.add(p.photo);
     }
-    for (const p of snapshot) if (needsMirror(p.photo)) toMirror.set(p.photo, p.published);
+    for (const p of snapshot) if (needsMirror(p.photo)) toMirror.add(p.photo);
     const mirrored = new Map();
-    await Promise.all([...toMirror].map(async ([src, published]) => {
-      mirrored.set(src, await mirrorImage(src, `fb-${published}`, env));
+    await Promise.all([...toMirror].map(async (src) => {
+      mirrored.set(src, await mirrorImage(src, env));
     }));
     const photoFor = (url) => mirrored.get(url) || url;
 

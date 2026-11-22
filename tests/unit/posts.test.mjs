@@ -30,6 +30,7 @@ function memR2() {
     list: vi.fn(async ({ prefix }) => ({ objects: [...objs.values()].filter(o => o.key.startsWith(prefix)), truncated: false })),
     delete: vi.fn(async (keys) => { for (const k of [].concat(keys)) objs.delete(k); }),
     get: vi.fn(async (key) => objs.has(key) ? { body: objs.get(key).body, httpMetadata: objs.get(key).httpMetadata } : null),
+    head: vi.fn(async (key) => objs.has(key) ? { key } : null),
   };
 }
 

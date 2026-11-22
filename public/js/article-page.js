@@ -1,15 +1,25 @@
-try {
-  const { getArticleById, getArticles, timeAgo, formatDate, buildCard, escHtml, safeUrl, cssUrl } = window.ShekullDB;
+(function () {
+const { getArticleById, getArticles, timeAgo, formatDate, buildCard, escHtml, safeUrl, cssUrl } = window.ShekullDB;
 
-  const params = new URLSearchParams(location.search);
-  const id = params.get('id');
-  const article = id ? getArticleById(id) : getArticles()[0];
+const params = new URLSearchParams(location.search);
+const id = params.get('id');
+const container = document.getElementById('article-body');
+const relatedEl = document.getElementById('related');
+let current = null;
 
-  const container = document.getElementById('article-body');
+function showNotFound() {
+  container.innerHTML = '<p style="text-align:center;padding:80px 0;font-family:var(--font-sans);">Artikulli nuk u gjet.</p>';
+}
 
-  if (!article) {
-    container.innerHTML = '<p style="text-align:center;padding:80px 0;font-family:var(--font-sans);">Artikulli nuk u gjet.</p>';
-  } else {
+function renderRelated() {
+  if (!current || relatedEl.childElementCount > 0) return;
+  getArticles().filter(a => String(a.id) !== String(current.id)).slice(0, 2)
+    .forEach(a => relatedEl.appendChild(buildCard(a, 'sm')));
+}
+
+function renderArticle(article) {
+  current = article;
+  try {
     document.title = article.title + ' — Shekulli.info';
     const _desc = (article.standfirst || '').slice(0, 160);
     const _url  = 'https://shekulli.info/article?id=' + encodeURIComponent(article.id);
@@ -116,12 +126,28 @@ ${article.hasVideo ? `
       else window.fbAsyncInit = (function(orig){ return function(){ if(orig) orig(); FB.XFBML.parse(container); }; })(window.fbAsyncInit);
     }
 
-    /* Related articles */
-    const related = getArticles().filter(a => a.id !== article.id).slice(0, 2);
-    const relatedEl = document.getElementById('related');
-    related.forEach(a => relatedEl.appendChild(buildCard(a, 'sm')));
-  }
-} catch (e) { console.error('Shekulli render error:', e); }
+  } catch (e) { console.error('Shekulli render error:', e); }
+  renderRelated();
+}
 
-/* Pull fresh FB posts silently — no reload needed on article page */
-window.ShekullDB.refreshFromAPI(function () { /* new posts stored — reload only if user navigates */ });
+/* Use the local cache when we have it; otherwise (first visit, e.g. a link shared on
+   Facebook, or an article older than the cached list) ask the API for this one post. */
+const cached = id ? getArticleById(id) : getArticles()[0];
+if (cached) {
+  renderArticle(cached);
+} else if (id) {
+  fetch('/api/articles?id=' + encodeURIComponent(id))
+    .then(r => r.ok ? r.json() : [])
+    .then(rows => {
+      const a = Array.isArray(rows) ? rows[0] : null;
+      if (a) renderArticle({ ...a, published: Number(a.published) });
+      else showNotFound();
+    })
+    .catch(showNotFound);
+} else {
+  showNotFound();
+}
+
+/* Pull fresh posts silently; fill "related" if the cache was empty on arrival */
+window.ShekullDB.refreshFromAPI(renderRelated);
+})();

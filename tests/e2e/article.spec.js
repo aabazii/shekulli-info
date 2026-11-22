@@ -64,4 +64,11 @@ test.describe('Article page', () => {
     await page.waitForSelector('#article-body', { timeout: 15_000 });
     expect(errors).toHaveLength(0);
   });
+
+  test('article renders on a cold visit (empty localStorage, e.g. a shared link)', async ({ page }) => {
+    test.skip(!articleId, 'No article ID available');
+    await page.goto(`/article?id=${encodeURIComponent(articleId)}`);
+    await expect(page.locator('h1.h-display').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('#article-body')).not.toContainText('Artikulli nuk u gjet');
+  });
 });

@@ -49,3 +49,15 @@ describe('L9: www → apex redirect', () => {
     expect(redirectToApex(new Request('https://shekulli.info/'))).toBeNull();
   });
 });
+
+describe('Security headers', () => {
+  it('every response carries HSTS, CSP, nosniff, frame and opener protection', async () => {
+    const env = { ASSETS: { fetch: async () => new Response('<html></html>', { headers: { 'Content-Type': 'text/html' } }) } };
+    const res = await worker.fetch(new Request('https://shekulli.info/privacy'), env, { waitUntil() {} });
+    expect(res.headers.get('Strict-Transport-Security')).toMatch(/max-age=31536000/);
+    expect(res.headers.get('Content-Security-Policy')).toMatch(/frame-ancestors 'none'/);
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(res.headers.get('X-Frame-Options')).toBe('DENY');
+    expect(res.headers.get('Cross-Origin-Opener-Policy')).toBe('same-origin');
+  });
+});

@@ -65,6 +65,8 @@ const SECURITY_HEADERS = {
   'Referrer-Policy':           'strict-origin-when-cross-origin',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'Permissions-Policy':        'camera=(), microphone=(), geolocation=(), payment=()',
+  // EXTRA-11: isolate our window from pages we open / that open us (window.opener attacks)
+  'Cross-Origin-Opener-Policy': 'same-origin',
 };
 
 function withSecurityHeaders(response) {

@@ -31,10 +31,12 @@ describe('M4: normaliseArticle', () => {
   it('enforces length limits (error for admin input, truncation for scrapers)', () => {
     expect(normaliseArticle({ ...good, title: 'x'.repeat(301) }).errors.join()).toMatch(/title/);
     expect(normaliseArticle({ ...good, standfirst: 'x'.repeat(601) }).errors.join()).toMatch(/standfirst/);
-    expect(normaliseArticle({ ...good, body: 'x'.repeat(50_001) }).errors.join()).toMatch(/body/);
-    const t = normaliseArticle({ ...good, body: 'x'.repeat(60_000) }, { truncate: true });
+    // Room for a whole Facebook post (~63,206 characters max)
+    expect(normaliseArticle({ ...good, body: 'x'.repeat(63_206) }).errors).toEqual([]);
+    expect(normaliseArticle({ ...good, body: 'x'.repeat(100_001) }).errors.join()).toMatch(/body/);
+    const t = normaliseArticle({ ...good, body: 'x'.repeat(120_000) }, { truncate: true });
     expect(t.errors).toEqual([]);
-    expect(t.article.body.length).toBe(50_000);
+    expect(t.article.body.length).toBe(100_000);
   });
 
   it('requires a title and string text fields', () => {
@@ -111,7 +113,7 @@ describe('M4: admin edit/import validation', () => {
 
   it('edit rejects oversized request bodies with 413', async () => {
     const env = dbEnv();
-    const res = await handleEdit(await adminReq('/api/admin/edit', 'PUT', { article: { ...good, body: 'x'.repeat(300_000) } }), env, {});
+    const res = await handleEdit(await adminReq('/api/admin/edit', 'PUT', { article: { ...good, body: 'x'.repeat(600_000) } }), env, {});
     expect(res.status).toBe(413);
   });
 

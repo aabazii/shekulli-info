@@ -11,7 +11,8 @@ import { CATEGORIES, ID_RE } from './categories.js';
  *   - Bad URLs, unknown categories and control characters are silently cleaned.
  */
 
-export const LIMITS = { title: 300, standfirst: 600, body: 50_000, kicker: 80, author: 120 };
+// body: Facebook allows ~63,206 characters per post, so a whole post always fits
+export const LIMITS = { title: 300, standfirst: 600, body: 100_000, kicker: 80, author: 120 };
 
 const FB_HOSTS = ['facebook.com', 'fb.watch'];
 

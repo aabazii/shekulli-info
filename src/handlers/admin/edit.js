@@ -4,7 +4,7 @@ import { readJson } from '../../lib/body.js';
 import { normaliseArticle } from '../../lib/validate.js';
 import { getPost, savePosts, readDeletedIds } from '../../lib/posts.js';
 
-const MAX_BODY = 256 * 1024;
+const MAX_BODY = 512 * 1024; // a full 100,000-character post (Albanian letters are 2 bytes) fits
 
 export async function handleEdit(request, env, ctx) {
   if (request.method === 'OPTIONS') return cors();

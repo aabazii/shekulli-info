@@ -1,4 +1,4 @@
-import { getPostsByIds, readDeletedIds, savePosts, setPhotos, postsNeedingMirror, countPosts } from '../lib/posts.js';
+import { getPostsByIds, readDeletedIds, savePosts, setPhotos, postsNeedingMirror, countPosts, getSetting, setSetting } from '../lib/posts.js';
 import { adminJson, cors, requireAdmin } from '../lib/response.js';
 import { mirrorImage } from '../lib/r2.js';
 import { guessCategory } from '../lib/category.js';
@@ -103,6 +103,16 @@ export async function fetchPostsPage(token, { limit = 30, after = '' } = {}) {
   throw lastErr;
 }
 
+const TITLE_MAX = 140;
+
+/** Headline from a long first line: cut at a word boundary, marked with "…". */
+export function shortTitle(line) {
+  if (line.length <= TITLE_MAX) return line;
+  const cut = line.slice(0, TITLE_MAX);
+  const space = cut.lastIndexOf(' ');
+  return (space > 80 ? cut.slice(0, space) : cut).replace(/[\s,.;:–—-]+$/, '') + '…';
+}
+
 /** Graph API post → validated article, or null when it can't be published. */
 export function fbPostToArticle(p) {
   // Accept posts that have a message OR at least an attachment (image/link/video).
@@ -119,8 +129,11 @@ export function fbPostToArticle(p) {
   const fullText = clean(rawText || '');
   const lines    = fullText.split('\n').map(l => l.trim()).filter(Boolean);
 
-  // Derive a title: prefer the first message line, otherwise synthesize one for attachment-only posts
-  let title = (lines[0] || '').slice(0, 140).trim();
+  // Title: the first line of the post. A long first line becomes a shortened headline, but the
+  // article text always keeps the whole post (that line used to be cut off at 140 characters).
+  const firstLine = lines[0] || '';
+  const firstLineIsTitle = firstLine.length > 0 && firstLine.length <= TITLE_MAX;
+  let title = firstLineIsTitle ? firstLine : shortTitle(firstLine);
   if (!title && hasAttachment) {
     const att = p.attachments?.data?.[0];
     const attType = att?.type || (p.full_picture ? 'photo' : 'post');
@@ -129,7 +142,9 @@ export function fbPostToArticle(p) {
   }
   if (!title) return null;
 
-  const body       = lines.length > 1 ? lines.slice(1).join('\n\n') : fullText;
+  const body = firstLineIsTitle && lines.length > 1
+    ? lines.slice(1).join('\n\n')   // first line is the headline, the rest is the article
+    : lines.join('\n\n') || fullText; // everything, including a long first paragraph
   const standfirst = body.slice(0, 300);
   let hasVideo = false, videoUrl = '';
   for (const att of (p.attachments?.data || [])) {
@@ -236,6 +251,36 @@ export async function withPageToken(env, headerToken, fn) {
   }
 }
 
+/**
+ * One-time repair: posts whose first paragraph was longer than 140 characters lost the
+ * rest of that paragraph (it was only used, cut, as the headline). Re-read exactly those
+ * posts from Facebook and store the full text. Editor-changed posts are left alone.
+ * Runs from the cron until it succeeds once, then never again.
+ */
+export const REPAIR_KEY = 'repair_cut_first_line_v1';
+
+export async function repairCutPosts(env, token) {
+  if (await getSetting(env, REPAIR_KEY)) return null;
+  const { results } = await env.DB.prepare(`
+    SELECT fb_post_id FROM posts
+    WHERE id LIKE 'fb_%' AND fb_post_id IS NOT NULL AND edited_at IS NULL AND length(title) >= 135
+    LIMIT 200`).all();
+  const ids = results.map(r => r.fb_post_id).filter(id => /^[0-9_]+$/.test(id));
+  let repaired = 0;
+  for (let i = 0; i < ids.length; i += 40) {
+    const params = new URLSearchParams({ ids: ids.slice(i, i + 40).join(','), fields: POST_FIELDS, access_token: token });
+    const res  = await fetch(`https://graph.facebook.com/${GRAPH_VER}/?${params}`, { signal: AbortSignal.timeout(15000) });
+    const data = await res.json();
+    if (data.error) throw Object.assign(new Error(data.error.message), { code: data.error.code });
+    const articles = Object.values(data).map(fbPostToArticle).filter(Boolean);
+    repaired += (await ingestFacebookArticles(env, articles, { mirrorStale: 0 })).updated;
+  }
+  const record = { at: Date.now(), checked: ids.length, repaired };
+  await setSetting(env, REPAIR_KEY, record);
+  console.log('Repaired cut-off posts:', JSON.stringify(record));
+  return record;
+}
+
 /** The scrape itself. Called directly by the Worker cron — no password involved. */
 export async function runScrape(env, { headerToken = null } = {}) {
   try {
@@ -244,6 +289,8 @@ export async function runScrape(env, { headerToken = null } = {}) {
       token = t;
       return (await fetchPostsPage(t)).posts;
     });
+
+    try { await repairCutPosts(env, token); } catch (e) { console.error('Repair of cut-off posts failed (will retry):', e.message); }
 
     if (fbPosts.length === 0) return { ok: true, message: 'No posts from API' };
 

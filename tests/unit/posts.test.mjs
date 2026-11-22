@@ -238,6 +238,72 @@ describe('Scrape into the archive', () => {
     expect((await listPosts(env, { limit: 10 })).map(p => p.id)).toEqual(['fb_10']);
   });
 
+  it('keeps the whole post when the first paragraph is longer than a headline', async () => {
+    const env = { ...archiveEnv(), KV: memKV({ fb_permanent_token: 'test-token' }), BUCKET: memR2() };
+    const longFirst = 'Kryeministri deklaroi sot në një konferencë për media se qeveria do të miratojë paketën e re ekonomike për familjet në nevojë, e cila përfshin ndihmë të drejtpërdrejtë dhe ulje taksash.';
+    const message = `${longFirst}\nParagrafi i dytë me detaje.\nParagrafi i tretë.`;
+    vi.stubGlobal('fetch', fbFetch([{ data: [fbPost('20', message)] }]));
+    await runScrape(env);
+    vi.unstubAllGlobals();
+    const p = await getPost(env, 'fb_20');
+    expect(p.title.length).toBeLessThanOrEqual(141);
+    expect(p.title.endsWith('…')).toBe(true);
+    expect(p.body).toBe(`${longFirst}\n\nParagrafi i dytë me detaje.\n\nParagrafi i tretë.`); // nothing lost
+  });
+
+  it('a short first line is the headline and the rest is the article', async () => {
+    const env = { ...archiveEnv(), KV: memKV({ fb_permanent_token: 'test-token' }), BUCKET: memR2() };
+    vi.stubGlobal('fetch', fbFetch([{ data: [fbPost('21', 'Titulli i shkurtër\nTeksti i plotë.\nMë shumë tekst.')] }]));
+    await runScrape(env);
+    vi.unstubAllGlobals();
+    const p = await getPost(env, 'fb_21');
+    expect(p.title).toBe('Titulli i shkurtër');
+    expect(p.body).toBe('Teksti i plotë.\n\nMë shumë tekst.');
+  });
+
+  it('keeps very long posts in full (Facebook allows ~63,000 characters)', async () => {
+    const env = { ...archiveEnv(), KV: memKV({ fb_permanent_token: 'test-token' }), BUCKET: memR2() };
+    const big = 'Fjali e gjatë me shumë tekst. '.repeat(2100); // ~63,000 characters
+    vi.stubGlobal('fetch', fbFetch([{ data: [fbPost('22', `Titulli\n${big.trim()}`)] }]));
+    await runScrape(env);
+    vi.unstubAllGlobals();
+    expect((await getPost(env, 'fb_22')).body).toBe(big.trim());
+  });
+
+  it('repairs a post that was stored cut short, unless an editor changed it', async () => {
+    const longFirst = 'A'.repeat(100) + ' ' + 'B'.repeat(100);
+    const env = {
+      ...archiveEnv([post('fb_30', { fb_post_id: '30', title: longFirst.slice(0, 140), body: 'Pjesa tjetër.' }),
+                     post('fb_31', { fb_post_id: '31', title: 'Edited', body: 'short', editedAt: Date.now() })]),
+      KV: memKV({ fb_permanent_token: 'test-token' }), BUCKET: memR2(),
+    };
+    vi.stubGlobal('fetch', fbFetch([{ data: [fbPost('30', `${longFirst}\nPjesa tjetër.`), fbPost('31', `${longFirst}\nPjesa tjetër.`)] }]));
+    await runScrape(env);
+    vi.unstubAllGlobals();
+    expect((await getPost(env, 'fb_30')).body).toBe(`${longFirst}\n\nPjesa tjetër.`);
+    expect((await getPost(env, 'fb_31')).body).toBe('short');
+  });
+
+  it('one-time repair re-reads cut-off older posts by id, then never runs again', async () => {
+    const longFirst = 'C'.repeat(100) + ' ' + 'D'.repeat(100);
+    const env = {
+      ...archiveEnv([post('fb_9_40', { fb_post_id: '9_40', title: longFirst.slice(0, 140), body: 'Rest.', published: Date.now() - 200 * DAY_MS })]),
+      KV: memKV({ fb_permanent_token: 'test-token' }), BUCKET: memR2(),
+    };
+    const fetchMock = vi.fn(async (url) => {
+      const u = String(url);
+      if (u.includes('/posts?')) return new Response(JSON.stringify({ data: [] }));
+      if (u.includes('ids=9_40')) return new Response(JSON.stringify({ '9_40': { id: '9_40', message: `${longFirst}\nRest.`, created_time: new Date(Date.now() - 200 * DAY_MS).toISOString() } }));
+      return new Response('{}');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await runScrape(env);
+    await runScrape(env);
+    vi.unstubAllGlobals();
+    expect((await getPost(env, 'fb_9_40')).body).toBe(`${longFirst}\n\nRest.`);
+    expect(fetchMock.mock.calls.filter(c => String(c[0]).includes('ids=')).length).toBe(1); // ran once
+  });
+
   it('admin backfill pages through older Facebook posts and stops at the oldest', async () => {
     const env = { SESSION_SECRET: SECRET, ...archiveEnv(), KV: memKV({ fb_permanent_token: 'test-token' }), BUCKET: memR2() };
     vi.stubGlobal('fetch', fbFetch([

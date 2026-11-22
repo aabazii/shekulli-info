@@ -1,4 +1,5 @@
 import { kvGet } from '../lib/kv.js';
+import { fetchTemplate } from '../lib/assets.js';
 
 function esc(str) {
   return (str || '')
@@ -28,7 +29,8 @@ export async function handleArticleSSR(request, env) {
   if (!article) return env.ASSETS.fetch(request);
 
   // Fetch the static HTML template
-  const templateRes = await env.ASSETS.fetch(request);
+  const templateRes = await fetchTemplate(env, request, '/article');
+  if (!templateRes.ok) return env.ASSETS.fetch(request);
   let html = await templateRes.text();
 
   const title = (article.title || 'Shekulli.info').slice(0, 200);

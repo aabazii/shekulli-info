@@ -1,3 +1,5 @@
+import { fetchTemplate } from '../lib/assets.js';
+
 function esc(str) {
   return (str || '')
     .replace(/&/g, '&amp;')
@@ -22,7 +24,8 @@ export async function handleCategorySSR(request, env) {
 
   if (!cat) return env.ASSETS.fetch(request);
 
-  const templateRes = await env.ASSETS.fetch(request);
+  const templateRes = await fetchTemplate(env, request, '/category');
+  if (!templateRes.ok) return env.ASSETS.fetch(request);
   let html = await templateRes.text();
 
   const desc      = esc(CATEGORY_META[cat] || `Lajme nga kategoria ${cat} — Shekulli.info`);

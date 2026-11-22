@@ -36,7 +36,7 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 6 6 18M6 6l12 12"/></svg>
           </button>
           <a href="/" class="ui-drawer__brand">
-            <img class="masthead__logo" src="assets/logo.png" alt="Shekulli.info">
+            <img class="masthead__logo" src="/assets/logo.png" alt="Shekulli.info">
           </a>
         </div>
         <nav class="ui-drawer__nav" id="ui-drawer-links"></nav>

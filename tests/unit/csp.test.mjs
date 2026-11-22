@@ -46,3 +46,14 @@ describe('M7: Facebook SDK is opt-in', () => {
     expect(src).not.toMatch(/version=v1\d\.0/);
   });
 });
+
+describe('EXTRA-6: custom 404 page', () => {
+  it('wrangler.toml serves 404.html for missing assets', () => {
+    const toml = readFileSync(new URL('../../wrangler.toml', import.meta.url), 'utf8');
+    expect(toml).toMatch(/not_found_handling\s*=\s*"404-page"/);
+  });
+  it('404.html uses root-relative URLs so it works at any depth', () => {
+    const html = readFileSync(new URL('404.html', PUBLIC), 'utf8');
+    expect(html).not.toMatch(/(href|src)="(?!\/|https?:|#)/);
+  });
+});

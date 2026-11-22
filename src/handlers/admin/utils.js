@@ -1,5 +1,6 @@
 import { kvGet, kvSet } from '../../lib/kv.js';
 import { adminJson, cors, requireAdmin } from '../../lib/response.js';
+import { purgePostCaches } from '../../lib/cache.js';
 import { mirrorImage } from '../../lib/r2.js';
 
 const JUNK = 'See more|Shiko më shumë|Comment|Like|Share|Koment|Pëlqej|Shpërnda';
@@ -15,7 +16,7 @@ function cleanText(str) {
     .trim();
 }
 
-export async function handleUtils(request, env) {
+export async function handleUtils(request, env, ctx) {
   if (request.method === 'OPTIONS') return cors();
   if (request.method !== 'POST') return new Response(null, { status: 405 });
   const denied = await requireAdmin(request, env);
@@ -32,6 +33,7 @@ export async function handleUtils(request, env) {
       return { ...p, title: t, standfirst: s, body: b };
     });
     await kvSet(env, 'posts', updated);
+    purgePostCaches(request, ctx);
     return adminJson({ ok: true, message: `Fixed ${fixed} of ${posts.length} posts` });
   }
 
@@ -39,11 +41,13 @@ export async function handleUtils(request, env) {
     const posts = await kvGet(env, 'posts') || [];
     const fixed = posts.map(p => ({ ...p, published: p.published < 1e12 ? p.published * 1000 : p.published }));
     await kvSet(env, 'posts', fixed);
+    purgePostCaches(request, ctx);
     return adminJson({ ok: true, message: `Fixed timestamps on ${fixed.length} posts` });
   }
 
   if (action === 'clear') {
     await kvSet(env, 'posts', []);
+    purgePostCaches(request, ctx);
     return adminJson({ ok: true, message: 'All posts cleared.' });
   }
 
@@ -85,6 +89,7 @@ export async function handleUtils(request, env) {
     }));
 
     await kvSet(env, 'posts', Array.from(postMap.values()));
+    purgePostCaches(request, ctx);
     return adminJson({ ok: true, message: `Fixed ${fixed} of ${broken.length} broken images` });
   }
 

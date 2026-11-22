@@ -1,5 +1,6 @@
 import { kvGet, kvSet } from '../../lib/kv.js';
 import { adminJson, cors, requireAdmin } from '../../lib/response.js';
+import { purgePostCaches } from '../../lib/cache.js';
 import { guessCategory } from '../../lib/category.js';
 
 function clean(text) {
@@ -9,7 +10,7 @@ function clean(text) {
     .trim();
 }
 
-export async function handleImport(request, env) {
+export async function handleImport(request, env, ctx) {
   if (request.method === 'OPTIONS') return cors();
   if (request.method !== 'POST') return adminJson({ ok: false, message: 'Method not allowed' }, 405);
   const denied = await requireAdmin(request, env);
@@ -73,6 +74,7 @@ export async function handleImport(request, env) {
       .slice(0, 500);
 
     await kvSet(env, 'posts', merged);
+    purgePostCaches(request, ctx);
 
     const parts = [
       addedCount   > 0 ? `${addedCount} new` : '',

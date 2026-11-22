@@ -1,4 +1,6 @@
 import { fetchTemplate } from '../lib/assets.js';
+import { edgeCached, edgeKey } from '../lib/cache.js';
+import { isCategory } from '../lib/categories.js';
 
 function esc(str) {
   return (str || '')
@@ -18,11 +20,19 @@ const CATEGORY_META = {
   'Opinion':  'Komente, analiza dhe editorial nga zëra të ndryshëm shqiptarë.',
 };
 
-export async function handleCategorySSR(request, env) {
+export async function handleCategorySSR(request, env, ctx) {
   const url = new URL(request.url);
   const cat = url.searchParams.get('cat') || '';
 
-  if (!cat) return env.ASSETS.fetch(request);
+  // H3: only known categories are rendered (and cached, 5 min); anything else is the static page
+  if (!cat || !isCategory(cat)) return env.ASSETS.fetch(request);
+
+  return edgeCached(request, env, ctx, edgeKey(request, '/category', { cat }),
+    () => renderCategory(request, env, cat),
+    { onLimited: () => env.ASSETS.fetch(request) });
+}
+
+async function renderCategory(request, env, cat) {
 
   const templateRes = await fetchTemplate(env, request, '/category');
   if (!templateRes.ok) return env.ASSETS.fetch(request);

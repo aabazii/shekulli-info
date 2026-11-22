@@ -1,4 +1,5 @@
 import { kvGet } from '../lib/kv.js';
+import { edgeCached, edgeKey } from '../lib/cache.js';
 
 const STATIC_URLS = [
   { loc: 'https://shekulli.info/',                                      changefreq: 'hourly',  priority: '1.0' },
@@ -12,7 +13,11 @@ const STATIC_URLS = [
   { loc: 'https://shekulli.info/privacy',                               changefreq: 'yearly',  priority: '0.2' },
 ];
 
-export async function handleSitemap(request, env) {
+export async function handleSitemap(request, env, ctx) {
+  return edgeCached(request, env, ctx, edgeKey(request, '/sitemap.xml'), () => buildSitemap(env));
+}
+
+async function buildSitemap(env) {
   let posts = [];
   try {
     posts = await kvGet(env, 'posts') || [];

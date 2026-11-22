@@ -24,8 +24,11 @@ function _save(articles) {
 ──────────────────────────────────────────────────────────────────── */
 const API_BASE = '/api';
 
-function refreshFromAPI(onDone) {
-  fetch(API_BASE + '/articles?limit=100&t=' + Date.now())
+/* No cache-buster: the list is cached for 60 s at the edge and in the browser.
+   Pass { fresh: true } (admin page) to revalidate instead of using the browser copy. */
+function refreshFromAPI(onDone, opts) {
+  const init = opts && opts.fresh ? { cache: 'no-cache' } : {};
+  fetch(API_BASE + '/articles?limit=100', init)
     .then(r => r.ok ? r.json() : Promise.reject(r.status))
     .then(rows => {
       if (!Array.isArray(rows)) return;

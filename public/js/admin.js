@@ -265,5 +265,5 @@ document.getElementById('f-photo').addEventListener('input', (e) => updatePhotoP
 window.addEventListener('load', () => {
   renderFilterChips();
   loadViewCounts().then(() => renderList());
-  window.ShekullDB.refreshFromAPI(() => { loadViewCounts().then(() => renderList()); });
+  window.ShekullDB.refreshFromAPI(() => { loadViewCounts().then(() => renderList()); }, { fresh: true });
 });

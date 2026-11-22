@@ -1,5 +1,7 @@
 import { kvGet } from '../lib/kv.js';
 import { fetchTemplate } from '../lib/assets.js';
+import { edgeCached, edgeKey } from '../lib/cache.js';
+import { isValidId } from '../lib/categories.js';
 
 function esc(str) {
   return (str || '')
@@ -19,29 +21,41 @@ export function absoluteImageUrl(photo) {
   return DEFAULT_IMAGE;
 }
 
-export async function handleArticleSSR(request, env) {
+const SSR_TTL = 300;
+
+/**
+ * H3: SSR'd article pages are cached at the edge for 5 minutes per id, so a page
+ * view no longer reads the whole `posts` blob from KV every time. Malformed ids
+ * never reach KV.
+ */
+export async function handleArticleSSR(request, env, ctx) {
   const url = new URL(request.url);
   const id = url.searchParams.get('id');
 
-  // No id — serve static HTML as-is
-  if (!id) return env.ASSETS.fetch(request);
+  // No id / malformed id — serve static HTML as-is
+  if (!id || !isValidId(id)) return env.ASSETS.fetch(request);
 
-  // Fetch article from KV
-  let article;
-  try {
-    const posts = await kvGet(env, 'posts') || [];
-    article = posts.find(p => String(p.id) === String(id));
-  } catch {
-    return env.ASSETS.fetch(request);
-  }
+  return edgeCached(request, env, ctx, edgeKey(request, '/article', { id }),
+    () => renderArticle(request, env, id),
+    { onLimited: () => env.ASSETS.fetch(request) }); // over the limit: plain page, no KV read
+}
 
-  // Unknown article — serve static HTML, JS will handle the 404
-  if (!article) return env.ASSETS.fetch(request);
-
+async function renderArticle(request, env, id) {
   // Fetch the static HTML template
   const templateRes = await fetchTemplate(env, request, '/article');
   if (!templateRes.ok) return env.ASSETS.fetch(request);
   let html = await templateRes.text();
+
+  let article;
+  try {
+    const posts = await kvGet(env, 'posts') || [];
+    article = posts.find(p => String(p.id) === id);
+  } catch {
+    return env.ASSETS.fetch(request);
+  }
+
+  // Unknown article — plain template (the page script shows "not found"); cached briefly
+  if (!article) return htmlResponse(html, 60);
 
   const title = (article.title || 'Shekulli.info').slice(0, 200);
   const desc  = esc((article.standfirst || article.body || '').slice(0, 160));
@@ -91,10 +105,11 @@ export async function handleArticleSSR(request, env) {
       `id="tw-image" content="${image}"`
     );
 
+  return htmlResponse(html, SSR_TTL);
+}
+
+function htmlResponse(html, maxAge) {
   return new Response(html, {
-    headers: {
-      'Content-Type': 'text/html;charset=UTF-8',
-      'Cache-Control': 'public, max-age=300',
-    },
+    headers: { 'Content-Type': 'text/html;charset=UTF-8', 'Cache-Control': `public, max-age=${maxAge}` },
   });
 }

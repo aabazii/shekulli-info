@@ -1,7 +1,8 @@
 import { kvGet, kvSet } from '../../lib/kv.js';
 import { adminJson, cors, requireAdmin } from '../../lib/response.js';
+import { purgePostCaches } from '../../lib/cache.js';
 
-export async function handleEdit(request, env) {
+export async function handleEdit(request, env, ctx) {
   if (request.method === 'OPTIONS') return cors();
   if (request.method !== 'PUT') return adminJson({ ok: false, message: 'Method not allowed' }, 405);
   const denied = await requireAdmin(request, env);
@@ -23,6 +24,7 @@ export async function handleEdit(request, env) {
     }
 
     await kvSet(env, 'posts', posts);
+    purgePostCaches(request, ctx, [article.id]);
     return adminJson({ ok: true, message: idx >= 0 ? 'updated' : 'created' });
   } catch (e) {
     console.error('Edit error:', e);

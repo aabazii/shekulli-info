@@ -1,7 +1,8 @@
 import { kvGet, kvSet } from '../../lib/kv.js';
 import { adminJson, cors, requireAdmin } from '../../lib/response.js';
+import { purgePostCaches } from '../../lib/cache.js';
 
-export async function handleDelete(request, env) {
+export async function handleDelete(request, env, ctx) {
   if (request.method === 'OPTIONS') return cors();
   if (request.method !== 'DELETE') return adminJson({ ok: false, message: 'Method not allowed' }, 405);
   const denied = await requireAdmin(request, env);
@@ -14,6 +15,7 @@ export async function handleDelete(request, env) {
     const posts    = await kvGet(env, 'posts') || [];
     const filtered = posts.filter(p => String(p.id) !== String(id));
     await kvSet(env, 'posts', filtered);
+    purgePostCaches(request, ctx, [id]);
 
     const blocklist = await kvGet(env, 'deleted_ids') || [];
     if (!blocklist.includes(String(id))) {

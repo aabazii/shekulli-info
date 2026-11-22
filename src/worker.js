@@ -97,11 +97,11 @@ export default {
     // C1: redirect plain HTTP before any handler (admin, login, API) can run
     const redirect = redirectToApex(request) || redirectToHttps(request);
     if (redirect) return redirect;
-    return withSecurityHeaders(await route(request, env));
+    return withSecurityHeaders(await route(request, env, ctx));
   },
 };
 
-async function route(request, env) {
+async function route(request, env, ctx) {
   if (request.method === 'OPTIONS') {
     const { pathname } = new URL(request.url);
     const corsHeaders = ADMIN_ROUTES.has(pathname) ? ADMIN_CORS : PUBLIC_CORS;
@@ -110,12 +110,12 @@ async function route(request, env) {
 
   const { pathname } = new URL(request.url);
   const handler = ROUTES[pathname];
-  if (handler) return handler(request, env);
+  if (handler) return handler(request, env, ctx);
 
   // SSR meta tags so social crawlers see real titles/images
-  if (pathname === '/article')  return handleArticleSSR(request, env);
-  if (pathname === '/category') return handleCategorySSR(request, env);
-  if (pathname === '/sitemap.xml') return handleSitemap(request, env);
+  if (pathname === '/article')  return handleArticleSSR(request, env, ctx);
+  if (pathname === '/category') return handleCategorySSR(request, env, ctx);
+  if (pathname === '/sitemap.xml') return handleSitemap(request, env, ctx);
 
   // Serve R2 images through the Worker so they load from same origin
   if (pathname.startsWith('/img/')) {

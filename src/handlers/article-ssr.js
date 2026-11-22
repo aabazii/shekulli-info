@@ -35,7 +35,7 @@ export async function handleArticleSSR(request, env) {
 
   const title = (article.title || 'Shekulli.info').slice(0, 200);
   const desc  = esc((article.standfirst || article.body || '').slice(0, 160));
-  const image = esc(article.photo || 'https://shekulli.info/assets/og-image.png');
+  const image = esc(article.photo || 'https://shekulli.info/assets/logo.png');
   const pageUrl = esc(`https://shekulli.info/article?id=${encodeURIComponent(id)}`);
   const escapedTitle = esc(title);
 
@@ -61,7 +61,7 @@ export async function handleArticleSSR(request, env) {
       `id="og-desc" content="${desc}"`
     )
     .replace(
-      'id="og-image" content="https://shekulli.info/assets/og-image.png"',
+      'id="og-image" content="https://shekulli.info/assets/logo.png"',
       `id="og-image" content="${image}"`
     )
     .replace(
@@ -77,7 +77,7 @@ export async function handleArticleSSR(request, env) {
       `id="tw-desc" content="${desc}"`
     )
     .replace(
-      'id="tw-image" content="https://shekulli.info/assets/og-image.png"',
+      'id="tw-image" content="https://shekulli.info/assets/logo.png"',
       `id="tw-image" content="${image}"`
     );
 

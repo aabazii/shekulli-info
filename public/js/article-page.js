@@ -13,7 +13,7 @@ try {
     document.title = article.title + ' — Shekulli.info';
     const _desc = (article.standfirst || '').slice(0, 160);
     const _url  = 'https://shekulli.info/article?id=' + encodeURIComponent(article.id);
-    const _img  = safeUrl(article.photo) || 'https://shekulli.info/assets/og-image.png';
+    const _img  = safeUrl(article.photo) || 'https://shekulli.info/assets/logo.png';
     document.getElementById('meta-desc').content  = _desc;
     document.getElementById('canonical').href      = _url;
     document.getElementById('og-title').content   = article.title + ' — Shekulli.info';

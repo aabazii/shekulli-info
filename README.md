@@ -27,7 +27,11 @@ GitHub ──► GitHub Actions CI/CD (.github/workflows/ci.yml)
               └── smoke + E2E tests ─► https://shekulli.info
 ```
 
-Scheduled workflows: `scrape.yml` (backup scrape trigger), `daily-monitor.yml` (health check, opens an issue on failure), `uptime.yml` (smoke tests every 6h).
+Worker crons: `*/5 * * * *` (Facebook scrape) and `17 3 * * *` (daily R2 backup of posts).
+Workflows: `scrape.yml` (manual scrape trigger only), `daily-monitor.yml` (health check, opens an issue on failure), `uptime.yml` (smoke tests every 6h).
+
+The sport RSS scraper (`POST /api/scrape-sport`) is **not scheduled**: it republishes the
+full text of third-party articles, which needs an owner decision on licensing first.
 
 ## Secrets
 
@@ -56,10 +60,15 @@ Never commit `.env*` files — they are gitignored and CI rejects them.
 
 ```bash
 npm install
-npm run dev        # wrangler dev
-npm test           # unit tests
+cp .dev.vars.example .dev.vars   # then fill in local-only test values
+npm run dev        # wrangler dev on http://localhost:8787 (keeps the real local origin)
+npm test           # unit tests (offline)
+npm run test:smoke # read-only checks against SITE_URL (default https://shekulli.info)
 npm run test:e2e   # Playwright against SITE_URL
 ```
+
+`npm run dev` passes `--infer-origin-from-routes=false`; without it wrangler presents every
+request as `http://shekulli.info/…` and the HTTP→HTTPS redirect loops locally.
 
 ## Data and backups
 

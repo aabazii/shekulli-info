@@ -1,0 +1,36 @@
+import { describe, it, expect, vi } from 'vitest';
+import worker from '../../src/worker.js';
+import { redirectToHttps } from '../../src/lib/http.js';
+
+describe('C1: HTTP → HTTPS redirect', () => {
+  it('redirects plain HTTP with a 301 to the same URL on https', () => {
+    const res = redirectToHttps(new Request('http://shekulli.info/login?next=admin'));
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('https://shekulli.info/login?next=admin');
+  });
+
+  it('leaves HTTPS requests alone', () => {
+    expect(redirectToHttps(new Request('https://shekulli.info/'))).toBeNull();
+  });
+
+  it('allows plain HTTP only for local development hosts', () => {
+    expect(redirectToHttps(new Request('http://localhost:8787/'))).toBeNull();
+    expect(redirectToHttps(new Request('http://127.0.0.1:8787/'))).toBeNull();
+  });
+
+  it('never runs admin handlers over HTTP', async () => {
+    const env = {
+      ADMIN_PASSWORD: 'x'.repeat(32),
+      KV: { get: vi.fn(), put: vi.fn() },
+      ASSETS: { fetch: vi.fn() },
+    };
+    const req = new Request('http://shekulli.info/api/admin/verify', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + 'x'.repeat(32) },
+    });
+    const res = await worker.fetch(req, env, { waitUntil() {} });
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('https://shekulli.info/api/admin/verify');
+    expect(env.KV.get).not.toHaveBeenCalled();
+    expect(env.ASSETS.fetch).not.toHaveBeenCalled();
+  });
+});

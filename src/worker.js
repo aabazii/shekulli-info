@@ -13,6 +13,7 @@ import { handleUtils }      from './handlers/admin/utils.js';
 import { handleImport }     from './handlers/admin/import.js';
 import { handleVerify }     from './handlers/admin/verify.js';
 import { handleFixtures }   from './handlers/fixtures.js';
+import { redirectToHttps }  from './lib/http.js';
 
 const ADMIN_ROUTES = new Set([
   '/api/admin/delete', '/api/admin/edit', '/api/admin/upload',
@@ -92,6 +93,9 @@ export default {
   },
 
   async fetch(request, env, ctx) {
+    // C1: redirect plain HTTP before any handler (admin, login, API) can run
+    const toHttps = redirectToHttps(request);
+    if (toHttps) return toHttps;
     return withSecurityHeaders(await route(request, env));
   },
 };

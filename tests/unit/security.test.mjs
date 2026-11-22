@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isAuthed, json, adminJson } from '../src/lib/response.js';
+import { isAuthed, json, adminJson } from '../../src/lib/response.js';
 
 // Minimal mock of a CF Workers Request
 function mockRequest(authHeader) {

@@ -16,10 +16,9 @@ import { handleLogout }     from './handlers/admin/logout.js';
 import { handleFixtures }   from './handlers/fixtures.js';
 import { handleSecurityTxt } from './handlers/security-txt.js';
 import { redirectToHttps, redirectToApex } from './lib/http.js';
-import { dailyBackup, BACKUP_PREFIX } from './lib/backup.js';
+import { dailyBackup, BACKUP_PREFIX, BACKUP_CRON } from './lib/backup.js';
+import { SECURITY_HEADERS } from './lib/headers.js';
 import { edgeCached, edgeKey } from './lib/cache.js';
-
-export const BACKUP_CRON = '17 3 * * *';
 
 const ADMIN_ROUTES = new Set([
   '/api/admin/delete', '/api/admin/edit', '/api/admin/upload',
@@ -37,36 +36,6 @@ const ADMIN_CORS = {
   'Access-Control-Allow-Origin': 'https://shekulli.info',
   'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-FB-Token',
-};
-
-// Security headers added to every response.
-// M1: no 'unsafe-inline' for scripts — every page script lives in public/js/ and
-// handlers are bound with addEventListener, so injected markup cannot run script.
-// (Inline *styles* are still allowed; they are used throughout the pages.)
-export const CSP = [
-  "default-src 'self'",
-  "script-src 'self' https://connect.facebook.net https://static.cloudflareinsights.com",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https:",
-  "font-src 'self' data:",
-  "connect-src 'self' https://*.facebook.com https://cloudflareinsights.com",
-  "frame-src https://www.facebook.com https://web.facebook.com",
-  "frame-ancestors 'none'",
-  "base-uri 'self'",
-  "object-src 'none'",
-  "form-action 'self'",
-  "upgrade-insecure-requests",
-].join('; ');
-
-const SECURITY_HEADERS = {
-  'Content-Security-Policy':   CSP,
-  'X-Frame-Options':           'DENY',
-  'X-Content-Type-Options':    'nosniff',
-  'Referrer-Policy':           'strict-origin-when-cross-origin',
-  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
-  'Permissions-Policy':        'camera=(), microphone=(), geolocation=(), payment=()',
-  // EXTRA-11: isolate our window from pages we open / that open us (window.opener attacks)
-  'Cross-Origin-Opener-Policy': 'same-origin',
 };
 
 function withSecurityHeaders(response) {
@@ -95,6 +64,8 @@ const ROUTES = {
   '/security.txt':       handleSecurityTxt,
 };
 
+// NOTE: the main module must export only handlers — workerd treats every named
+// export as an entrypoint and refuses to start on a plain value (e.g. a string).
 export default {
   async scheduled(controller, env, ctx) {
     // M3: daily R2 backup of the posts blob (30 days kept)

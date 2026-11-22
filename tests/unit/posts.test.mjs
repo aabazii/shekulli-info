@@ -3,7 +3,8 @@ import { updatePosts, readPosts, finalise, WriteConflict } from '../../src/lib/p
 import { dailyBackup } from '../../src/lib/backup.js';
 import { handleUtils } from '../../src/handlers/admin/utils.js';
 import { createSessionToken, SESSION_COOKIE } from '../../src/lib/session.js';
-import worker, { BACKUP_CRON } from '../../src/worker.js';
+import worker from '../../src/worker.js';
+import { BACKUP_CRON } from '../../src/lib/backup.js';
 
 // In-memory KV with metadata support
 function memKV(initial = {}) {

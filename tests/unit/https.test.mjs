@@ -61,3 +61,11 @@ describe('Security headers', () => {
     expect(res.headers.get('Cross-Origin-Opener-Policy')).toBe('same-origin');
   });
 });
+
+import * as workerModule from '../../src/worker.js';
+
+describe('Worker module shape', () => {
+  it('exports only the default handler (workerd rejects non-handler named exports)', () => {
+    expect(Object.keys(workerModule)).toEqual(['default']);
+  });
+});

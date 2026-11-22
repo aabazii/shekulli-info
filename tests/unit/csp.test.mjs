@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
-import { CSP } from '../../src/worker.js';
+import { CSP } from '../../src/lib/headers.js';
 
 const PUBLIC = new URL('../../public/', import.meta.url);
 const pages = readdirSync(PUBLIC).filter(f => f.endsWith('.html'));

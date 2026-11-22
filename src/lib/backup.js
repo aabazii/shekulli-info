@@ -1,6 +1,8 @@
 import { POSTS_KEY } from './posts.js';
 
 export const BACKUP_PREFIX = 'backups/';
+/** Cron expression (wrangler.toml) that triggers the daily backup instead of the scrape. */
+export const BACKUP_CRON = '17 3 * * *';
 const KEEP_DAYS = 30;
 
 /** Copy the raw `posts` value to R2 under backups/<name>.json. Returns the key (or null if empty). */

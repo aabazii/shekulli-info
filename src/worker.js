@@ -17,6 +17,7 @@ import { handleFixtures }   from './handlers/fixtures.js';
 import { handleSecurityTxt } from './handlers/security-txt.js';
 import { redirectToHttps, redirectToApex } from './lib/http.js';
 import { dailyBackup, BACKUP_PREFIX } from './lib/backup.js';
+import { edgeCached, edgeKey } from './lib/cache.js';
 
 export const BACKUP_CRON = '17 3 * * *';
 
@@ -130,10 +131,21 @@ async function route(request, env, ctx) {
   if (pathname === '/sitemap.xml') return handleSitemap(request, env, ctx);
 
   // Serve R2 images through the Worker so they load from same origin
-  if (pathname.startsWith('/img/')) {
-    let key;
-    try { key = decodeURIComponent(pathname.slice(5)); } catch { return new Response('Bad request', { status: 400 }); }
-    if (!key || key.startsWith(BACKUP_PREFIX)) return new Response('Not found', { status: 404 });
+  if (pathname.startsWith('/img/')) return serveImage(request, env, ctx, pathname);
+
+  return env.ASSETS.fetch(request);
+}
+
+/**
+ * R2 images. EXTRA-10: keys are content-addressed / unique, so responses are cached
+ * at the edge (Cache API) instead of costing an R2 read on every view.
+ */
+async function serveImage(request, env, ctx, pathname) {
+  let key;
+  try { key = decodeURIComponent(pathname.slice(5)); } catch { return new Response('Bad request', { status: 400 }); }
+  if (!key || key.startsWith(BACKUP_PREFIX)) return new Response('Not found', { status: 404 });
+
+  return edgeCached(request, env, ctx, edgeKey(request, `/img/${key}`), async () => {
     try {
       const obj = await env.BUCKET.get(key);
       if (!obj) return new Response('Not found', { status: 404 });
@@ -146,7 +158,5 @@ async function route(request, env, ctx) {
     } catch {
       return new Response('Error', { status: 500 });
     }
-  }
-
-  return env.ASSETS.fetch(request);
+  });
 }

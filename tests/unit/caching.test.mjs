@@ -141,3 +141,20 @@ describe('H3: frontend no longer defeats caching', () => {
     expect(src).not.toMatch(/[?&]t=' *\+ *Date\.now\(\)/);
   });
 });
+
+import worker from '../../src/worker.js';
+
+describe('EXTRA-10: /img/ is edge-cached', () => {
+  afterEach(() => { delete globalThis.caches; });
+  it('serves repeat views from the cache without another R2 read', async () => {
+    installCache();
+    const JPEG = new Uint8Array([0xFF, 0xD8, 0xFF, 1, 2, 3]);
+    const env = { BUCKET: { get: vi.fn(async () => ({ body: JPEG, httpMetadata: { contentType: 'image/jpeg' } })) } };
+    const a = await worker.fetch(get('/img/m/abc.jpg'), env, ctx);
+    const b = await worker.fetch(get('/img/m/abc.jpg'), env, ctx);
+    expect(a.status).toBe(200);
+    expect(b.status).toBe(200);
+    expect(b.headers.get('Content-Type')).toBe('image/jpeg');
+    expect(env.BUCKET.get).toHaveBeenCalledTimes(1);
+  });
+});

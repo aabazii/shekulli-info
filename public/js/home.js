@@ -86,7 +86,6 @@
       art.className = 'lead';
       art.innerHTML = `
   <a href="${escHtml(articleHref(lead.id))}" class="lead__photo" style="${cssUrl(lead.photo) ? "background-image:url('" + escHtml(cssUrl(lead.photo)) + "')" : 'background:linear-gradient(135deg,#1d2f55,#0b1830)'}">
-    <span class="photo-placeholder">FOTO</span>
   </a>
   <div class="lead__copy">
     <span class="kicker kicker--ink">${escHtml(lead.kicker || String(lead.category || '').toUpperCase())}</span>

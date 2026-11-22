@@ -369,7 +369,7 @@ ol {
   aspect-ratio: 4/3;
   background: linear-gradient(135deg, #1d2f55, #0b1830);
   background-size: cover;
-  background-position: center;
+  background-position: center 25%;
   position: relative;
 }
 
@@ -429,7 +429,7 @@ ol {
   aspect-ratio: 16/10;
   background: linear-gradient(135deg, #2a3f73, #112143);
   background-size: cover;
-  background-position: center;
+  background-position: center 25%;
   position: relative;
 }
 
@@ -668,6 +668,20 @@ ol {
   margin-bottom: 8px;
 }
 
+/* Article photo: shown whole, at its own shape (Facebook photos are often tall or collages) */
+.article__figure {
+  margin: 0 0 24px;
+}
+
+.article__figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 85vh;      /* very tall photos stay on screen… */
+  object-fit: contain;   /* …and are scaled down, never cropped */
+  background: var(--paper-3);
+}
+
 .article__body {
   margin-top: 24px;
 }
@@ -683,6 +697,47 @@ ol {
 .article__body p:first-child {
   font-size: 20px;
   font-weight: 500;
+}
+
+/* ── Article reading: plain upright text, no book-style indents, clear rhythm ── */
+.article__headline {
+  font-size: clamp(30px, 4.6vw, 46px);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.article .standfirst {
+  font-family: var(--font-sans);
+  font-style: normal;
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.55;
+  color: var(--ink-1);
+  margin: 0 0 16px;
+}
+
+.article__body p,
+.article__body p + p {
+  text-indent: 0;
+  margin: 0 0 1.15em;
+  font-size: 19px;
+  line-height: 1.7;
+  font-weight: 400;
+  color: var(--ink-1);
+  overflow-wrap: break-word;
+}
+
+/* The opening paragraph leads the story: a touch larger and stronger */
+.article__body p:first-child {
+  font-size: 21px;
+  line-height: 1.6;
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .article .standfirst { font-size: 17px; }
+  .article__body p, .article__body p + p { font-size: 18px; line-height: 1.65; }
+  .article__body p:first-child { font-size: 19px; }
 }
 
 .article__body blockquote.pullquote {

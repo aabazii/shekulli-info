@@ -59,6 +59,16 @@ function playFacebookVideo(slot, href) {
   }
 }
 
+/* Facebook posts get an automatic intro = the first 300 characters of the text, which
+   then repeats word for word in the first paragraph (and stops mid-sentence). Only show
+   the intro when an editor wrote one that adds something. */
+function showStandfirst(article) {
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').replace(/[….\s]+$/, '').trim().toLowerCase();
+  const intro = norm(article.standfirst);
+  if (!intro) return false;
+  return !norm(article.body).startsWith(intro.slice(0, 120));
+}
+
 function renderArticle(article) {
   current = article;
   try {
@@ -120,7 +130,7 @@ function renderArticle(article) {
     container.innerHTML = `
 <span class="kicker kicker--ink">${escHtml(article.kicker || String(article.category || '').toUpperCase())}</span>
 <h1 class="h-display article__headline">${escHtml(article.title)}</h1>
-<p class="standfirst">${escHtml(article.standfirst)}</p>
+${showStandfirst(article) ? `<p class="standfirst">${escHtml(article.standfirst)}</p>` : ''}
 <div class="meta" style="margin-bottom:20px;color:var(--ink-3);">${formatDate(article.published)} · ${timeAgo(article.published)}</div>
 
 ${videoHref ? `
@@ -128,11 +138,10 @@ ${videoHref ? `
   <p style="margin:0 0 16px;font-size:14px;color:var(--ink-2);">Kjo video ndodhet në Facebook. Kur e luani, Facebook ngarkon kodin e vet dhe mund të vendosë cookies.</p>
   <button type="button" data-action="load-video" style="display:inline-flex;align-items:center;gap:8px;padding:10px 20px;background:#1877F2;color:#fff;border:none;border-radius:6px;font-family:var(--font-sans);font-size:14px;font-weight:600;cursor:pointer;">▶ Shiko videon në Facebook</button>
   <p style="margin:12px 0 0;font-size:12px;"><a href="${escHtml(videoHref)}" target="_blank" rel="noopener noreferrer" style="color:var(--ink-3);">ose hape në facebook.com</a></p>
-</div>` : cssUrl(article.photo) ? `
-<div class="article__photo" style="background-image:url('${escHtml(cssUrl(article.photo))}')">
-  <span class="photo-placeholder">FOTO</span>
-</div>
-<p class="caption" style="margin-top:8px;margin-bottom:24px;">Foto ilustruese. <i>Burimi: arkiv.</i></p>` : ''}
+</div>` : safeUrl(article.photo) ? `
+<figure class="article__figure">
+  <img src="${escHtml(safeUrl(article.photo))}" alt="${escHtml(article.title)}" decoding="async" fetchpriority="high">
+</figure>` : ''}
 
 <div class="body article__body">${bodyHtml}</div>
 

@@ -7,7 +7,7 @@
     "dev": "wrangler dev",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:smoke": "vitest run tests/smoke.test.mjs",
+    "test:smoke": "vitest run --config vitest.smoke.config.mjs",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

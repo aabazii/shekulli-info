@@ -17,7 +17,7 @@ id = "c214c0482e8043a091f472b1477598a5"
 [[d1_databases]]
 binding = "DB"
 database_name = "shekulli"
-database_id = "00000000-0000-0000-0000-000000000000"  # replaced with the real id from `npx wrangler d1 create shekulli`
+database_id = "a82025f4-83ce-46f3-b9e7-1cb33797aae8"
 migrations_dir = "migrations"
 
 [[r2_buckets]]

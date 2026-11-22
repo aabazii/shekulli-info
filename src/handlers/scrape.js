@@ -3,8 +3,8 @@ import { adminJson, cors, requireAdmin } from '../lib/response.js';
 import { mirrorImage } from '../lib/r2.js';
 import { guessCategory } from '../lib/category.js';
 import { normaliseArticle } from '../lib/validate.js';
+import { GRAPH_VER } from '../lib/facebook.js';
 
-const GRAPH_VER = 'v21.0';
 const FB_PAGE_ID = 'shekulliinfo';
 const AUTH_ERROR_CODES = new Set([102, 104, 190, 463, 467]);
 

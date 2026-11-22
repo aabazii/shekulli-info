@@ -3,6 +3,7 @@ import { purgePostCaches } from '../../lib/cache.js';
 import { mirrorImage } from '../../lib/r2.js';
 import { updatePosts, readPosts } from '../../lib/posts.js';
 import { backupPosts } from '../../lib/backup.js';
+import { GRAPH_VER } from '../../lib/facebook.js';
 
 export const CLEAR_CONFIRM = 'DELETE-ALL';
 
@@ -61,7 +62,6 @@ export async function handleUtils(request, env, ctx) {
   }
 
   if (action === 'fix-images') {
-    const GRAPH_VER = 'v21.0';
     const token_fb  = await env.KV.get('fb_permanent_token') || await env.KV.get('fb_longlived_token') || env.FB_PAGE_TOKEN;
 
     const { posts } = await readPosts(env);

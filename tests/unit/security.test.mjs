@@ -109,3 +109,20 @@ describe('No hardcoded credential fallbacks', () => {
     }
   });
 });
+
+// ── L6: one, current Graph API version ───────────────────────────────────────
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { GRAPH_VER } from '../../src/lib/facebook.js';
+
+describe('L6: Graph API version', () => {
+  it('is v24.0 or newer', () => {
+    expect(Number(GRAPH_VER.replace(/^v/, ''))).toBeGreaterThanOrEqual(24);
+  });
+  it('is not hard-coded anywhere else in src/', () => {
+    const walk = (d) => readdirSync(d).flatMap(f => statSync(`${d}/${f}`).isDirectory() ? walk(`${d}/${f}`) : [`${d}/${f}`]);
+    const root = new URL('../../src', import.meta.url).pathname;
+    for (const f of walk(root).filter(f => !f.endsWith('/lib/facebook.js'))) {
+      expect(readFileSync(f, 'utf8'), f).not.toMatch(/graph\.facebook\.com\/v\d+|['"]v\d+\.0['"]/);
+    }
+  });
+});

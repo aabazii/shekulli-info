@@ -33,29 +33,7 @@ Workflows: `scrape.yml` (manual scrape trigger only), `daily-monitor.yml` (healt
 The site publishes only posts from the Shekulli Facebook Page (plus articles editors write in
 the admin panel). There is no third-party news scraper.
 
-## Secrets
-
-Set on the Worker with `npx wrangler secret put <NAME>`: `ADMIN_PASSWORD`, `SESSION_SECRET`, `FB_PAGE_TOKEN`, `FB_APP_ID`, `FB_APP_SECRET`, `FOOTBALL_API_KEY`.
-GitHub Actions secrets: `CLOUDFLARE_API_TOKEN`, `ADMIN_PASSWORD`, `FB_PAGE_TOKEN`.
-
-- **`ADMIN_PASSWORD`** — the editors' login password and the Bearer token for automation
-  (`POST /api/scrape`). Use a random value of **at least 24 characters**,
-  e.g. `openssl rand -base64 24`. Never reuse it anywhere else, never commit it, and rotate it
-  (Worker secret *and* GitHub secret) whenever someone leaves or it may have leaked.
-- **`SESSION_SECRET`** — signs the 2-hour admin session cookie. At least 32 random characters
-  (`openssl rand -base64 48`). Rotating it logs every editor out immediately.
-
-### Admin authentication
-
-`/login` sends the password once to `POST /api/admin/verify`; the Worker answers with an
-`HttpOnly; Secure; SameSite=Strict` cookie (`Path=/api/admin`, 2 h). The browser never stores
-the password. Admin content routes accept only that cookie, and state-changing requests must
-come from `https://shekulli.info` (Origin check). The Bearer password is accepted only by
-`/api/admin/verify` and the scrape routes, and those attempts are limited to 5 per minute per
-client (IPv6 by /64) through the `AUTH_LIMITER` Rate Limiting binding.
-
-Never commit `.env*` files — they are gitignored and CI rejects them.
-
+## 
 ## Development
 
 ```bash

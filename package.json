@@ -13,8 +13,8 @@
     "db:migrate": "wrangler d1 migrations apply DB --remote"
   },
   "devDependencies": {
-    "@playwright/test": "^1.52.0",
-    "vitest": "^4.1.7",
-    "wrangler": "^4.93.0"
+    "@playwright/test": "^1.65.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.172.1"
   }
 }
